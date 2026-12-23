@@ -4,6 +4,7 @@ extends Control
 
 signal play_pressed
 signal quit_pressed
+signal levels_pressed
 
 const LETTER_STAGGER := 0.045
 
@@ -17,7 +18,10 @@ var _rest: Array[Vector2] = []
 
 func _ready() -> void:
 	_play.pressed.connect(play_pressed.emit)
+	$Panel/Buttons/Levels.pressed.connect(levels_pressed.emit)
 	$Panel/Buttons/Quit.pressed.connect(quit_pressed.emit)
+	# A web page can't close itself.
+	$Panel/Buttons/Quit.visible = not OS.has_feature("web")
 	# Keyboard prompts mean nothing on a phone.
 	$Controls.visible = not (DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args())
 	_letters.append_array(_build_word("JUNKYARD", Vector2(640, 92), 104, Color("ffc22e"), 4.0))
@@ -31,9 +35,11 @@ func open() -> void:
 	_time = 0.0
 	_play.grab_focus()
 	_record.visible = SaveData.best_score > 0
-	_record.text = "BEST SCORE  %d" % SaveData.best_score
-	if SaveData.best_time > 0.0:
-		_record.text += "      FASTEST ESCAPE  %s" % Hud.format_time(SaveData.best_time)
+	_record.text = "NEXT UP: %s" % Stage.at(SaveData.next_stage()).title
+	_record.text += "      STARS  %d / %d" % [SaveData.total_stars(), Stage.ENDLESS_INDEX * 3]
+	var endless := SaveData.scores[Stage.ENDLESS_INDEX]
+	if endless > 0:
+		_record.text += "      STORM  %d" % endless
 
 
 func close() -> void:

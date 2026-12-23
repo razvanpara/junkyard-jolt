@@ -37,6 +37,8 @@ var stun_seconds := 1.1
 var slams_to_crush := 2
 var crush_score := 150
 var body_radius := 20.0
+## False for creatures that only cause mischief.
+var dangerous := true
 
 var _stun := 0.0
 var _stuck := 0.0
@@ -69,10 +71,18 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	match state:
 		State.CHASING:
-			_process_chase(delta)
+			if is_frozen():
+				velocity = Vector2.ZERO
+			else:
+				_process_chase(delta)
 		State.BLASTED:
 			_process_blast(delta)
 	visual.velocity = velocity
+
+
+## Power-up: everyone but the boss stands still for a moment.
+func is_frozen() -> bool:
+	return is_instance_valid(target) and target.freeze_left > 0.0
 
 
 func can_be_struck() -> bool:
@@ -86,6 +96,11 @@ func blast(from: Vector2, force: float) -> void:
 	_launch(away * BLAST_SPEED * force * knockback_factor, stun_seconds)
 	visual.flash(Fx.CYAN)
 	visual.squash(6.0)
+
+
+## Standing too close to an explosion is fatal for scrap creatures.
+func caught_in_explosion(_at: Vector2) -> void:
+	_crush()
 
 
 func _finish_spawn() -> void:
@@ -105,12 +120,29 @@ func _process_chase(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
 	var direction := (_seek_direction() + _separation()).limit_length(1.0)
-	velocity = _chase_velocity(direction, delta)
+	velocity = _chase_velocity(direction, delta * _grip())
 	move_and_slide()
+	_ride_belt(delta)
 	_watch_for_stuck(delta)
-	if _touches_player() and target.take_hit(global_position):
+	if _touches_player():
+		_contact()
+
+
+func _contact() -> void:
+	if target.take_hit(global_position):
 		visual.squash(5.0)
 		_launch((global_position - target.global_position).normalized() * 220.0, TOUCH_STUN)
+
+
+func _grip() -> float:
+	return target.arena.hazards.grip_at(global_position) if target.arena else 1.0
+
+
+func _ride_belt(delta: float) -> void:
+	if target.arena:
+		var flow := target.arena.hazards.flow_at(global_position)
+		if flow != Vector2.ZERO:
+			move_and_collide(flow * delta)
 
 
 func _chase_velocity(direction: Vector2, delta: float) -> Vector2:
@@ -119,7 +151,8 @@ func _chase_velocity(direction: Vector2, delta: float) -> Vector2:
 
 func _process_blast(delta: float) -> void:
 	_stun -= delta
-	velocity *= exp(-BLAST_DECAY * delta)
+	# On oil they keep sliding, usually into something hard.
+	velocity *= exp(-BLAST_DECAY * (0.4 if is_instance_valid(target) and _grip() < 1.0 else 1.0) * delta)
 	var incoming := velocity
 	if move_and_slide():
 		var collision := get_last_slide_collision()
@@ -149,6 +182,8 @@ func _slam(collision: KinematicCollision2D) -> void:
 
 
 func _crush() -> void:
+	if state == State.DEAD:
+		return
 	state = State.DEAD
 	remove_from_group("enemies")
 	velocity = Vector2.ZERO
@@ -181,9 +216,13 @@ func _touches_player() -> bool:
 	return global_position.distance_squared_to(target.global_position) < reach * reach
 
 
-## Heads for the player and curves around obstacles on the way.
+func _goal() -> Vector2:
+	return target.global_position
+
+
+## Heads for the goal and curves around obstacles on the way.
 func _seek_direction() -> Vector2:
-	var to_target := target.global_position - global_position
+	var to_target := _goal() - global_position
 	var direction := to_target.normalized()
 	if _detour > 0.0:
 		return direction.rotated(_detour_side * PI * 0.5)

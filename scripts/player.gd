@@ -7,6 +7,7 @@ signal shockwave_recharged
 signal health_changed(health: int)
 signal hurt
 signal died
+signal shield_broken
 
 const MAX_HEALTH := 3
 const MAX_SPEED := 315.0
@@ -20,12 +21,34 @@ const HIT_KNOCKBACK := 560.0
 const KNOCKBACK_DECAY := 6.5
 const BODY_RADIUS := 19.0
 const DUST_DISTANCE := 34.0
+const OVERDRIVE_COOLDOWN := 0.5
+const OVERDRIVE_SECONDS := 6.0
+const TURBO_SECONDS := 7.0
+const TURBO_FACTOR := 1.4
+const FREEZE_SECONDS := 4.0
+const SHIELD_REGROW_SECONDS := 25.0
 
 var health := MAX_HEALTH
 var controllable := false
 var invincible := false
 ## When set, an Autopilot steers instead of the keyboard (menu background, tests).
 var autopilot: Autopilot = null
+## Set by Level, so the ground can push and slip.
+var arena: Arena = null
+
+# Upgrades from the endless mode.
+var speed_factor := 1.0
+var cooldown_seconds := SHOCKWAVE_COOLDOWN
+var wave_radius := Shockwave.RADIUS
+var magnet_range := Bolt.MAGNET_RANGE
+var aftershock := false
+var shield_regrows := false
+
+# Power-ups.
+var shield := false
+var overdrive_left := 0.0
+var turbo_left := 0.0
+var freeze_left := 0.0
 
 var _cooldown := 0.0
 var _buffer := 0.0
@@ -33,21 +56,35 @@ var _invulnerable := 0.0
 var _knockback := Vector2.ZERO
 var _drive := Vector2.ZERO
 var _dust_travel := 0.0
+var _cooldown_length := SHOCKWAVE_COOLDOWN
+var _shield_timer := SHIELD_REGROW_SECONDS
+var _aura := PowerAura.new()
 
 @onready var visual: RobotVisual = $Visual
 @onready var _ring: CooldownRing = $CooldownRing
+
+
+func _ready() -> void:
+	add_to_group("players")
+	add_child(_aura)
 
 
 func _physics_process(delta: float) -> void:
 	_buffer = maxf(_buffer - delta, 0.0)
 	_invulnerable = maxf(_invulnerable - delta, 0.0)
 	_tick_cooldown(delta)
+	_tick_powers(delta)
 
 	var input := _read_movement() if controllable else Vector2.ZERO
 	var rate := ACCELERATION if input != Vector2.ZERO else DECELERATION
-	_drive = _drive.move_toward(input * MAX_SPEED, rate * delta)
+	var top_speed := MAX_SPEED * speed_factor * (TURBO_FACTOR if turbo_left > 0.0 else 1.0)
+	var flow := Vector2.ZERO
+	if arena:
+		rate *= arena.hazards.grip_at(global_position)
+		flow = arena.hazards.flow_at(global_position)
+	_drive = _drive.move_toward(input * top_speed, rate * delta)
 	_knockback *= exp(-KNOCKBACK_DECAY * delta)
-	velocity = _drive + _knockback
+	velocity = _drive + _knockback + flow
 	move_and_slide()
 	visual.velocity = _drive
 	_leave_dust(delta)
@@ -59,6 +96,7 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	visual.charge = shockwave_charge()
 	_ring.charge = visual.charge
+	_show_aura()
 	# Blink while invulnerable.
 	visual.modulate.a = 0.35 if _invulnerable > 0.0 and fmod(_invulnerable, 0.16) > 0.08 else 1.0
 
@@ -74,7 +112,7 @@ func request_shockwave() -> void:
 
 ## 0 right after firing, 1 when ready.
 func shockwave_charge() -> float:
-	return 1.0 - _cooldown / SHOCKWAVE_COOLDOWN
+	return 1.0 - _cooldown / _cooldown_length
 
 
 func is_invulnerable() -> bool:
@@ -85,6 +123,13 @@ func is_invulnerable() -> bool:
 func take_hit(from: Vector2) -> bool:
 	if is_invulnerable() or health <= 0:
 		return false
+	if shield:
+		shield = false
+		_shield_timer = SHIELD_REGROW_SECONDS
+		_invulnerable = INVULNERABLE_SECONDS
+		visual.flash(Fx.GREEN)
+		shield_broken.emit()
+		return true
 	health -= 1
 	_invulnerable = INVULNERABLE_SECONDS
 	var away := (global_position - from).normalized()
@@ -99,6 +144,45 @@ func take_hit(from: Vector2) -> bool:
 		_invulnerable = 0.0
 		died.emit()
 	return true
+
+
+func power_up(kind: PowerUp.Kind) -> void:
+	match kind:
+		PowerUp.Kind.OVERDRIVE:
+			overdrive_left = OVERDRIVE_SECONDS
+			_cooldown = 0.0
+		PowerUp.Kind.SHIELD: shield = true
+		PowerUp.Kind.TURBO: turbo_left = TURBO_SECONDS
+		PowerUp.Kind.FREEZE: freeze_left = FREEZE_SECONDS
+		PowerUp.Kind.REPAIR: repair(1)
+	visual.squash(-5.0)
+	visual.flash(PowerUp.COLORS[kind], 0.4)
+
+
+func repair(amount: int) -> void:
+	health = mini(health + amount, MAX_HEALTH)
+	visual.show_health(health)
+	health_changed.emit(health)
+
+
+func _tick_powers(delta: float) -> void:
+	overdrive_left = maxf(overdrive_left - delta, 0.0)
+	turbo_left = maxf(turbo_left - delta, 0.0)
+	freeze_left = maxf(freeze_left - delta, 0.0)
+	if shield_regrows and not shield:
+		_shield_timer -= delta
+		if _shield_timer <= 0.0:
+			_shield_timer = SHIELD_REGROW_SECONDS
+			shield = true
+
+
+func _show_aura() -> void:
+	_aura.shield = shield
+	_aura.remaining = 0.0
+	for power: Array in [[overdrive_left / OVERDRIVE_SECONDS, PowerUp.Kind.OVERDRIVE], [turbo_left / TURBO_SECONDS, PowerUp.Kind.TURBO], [freeze_left / FREEZE_SECONDS, PowerUp.Kind.FREEZE]]:
+		if power[0] > _aura.remaining:
+			_aura.remaining = power[0]
+			_aura.color = PowerUp.COLORS[power[1]]
 
 
 func _read_movement() -> Vector2:
@@ -120,7 +204,8 @@ func _tick_cooldown(delta: float) -> void:
 
 func _fire_shockwave() -> void:
 	_buffer = 0.0
-	_cooldown = SHOCKWAVE_COOLDOWN
+	_cooldown_length = OVERDRIVE_COOLDOWN if overdrive_left > 0.0 else cooldown_seconds
+	_cooldown = _cooldown_length
 	visual.squash(6.0)
 	visual.flash(Fx.CYAN, 0.3)
 	shockwave_fired.emit(global_position)

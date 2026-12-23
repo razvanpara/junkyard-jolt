@@ -51,12 +51,18 @@ offset_left = 490.0
 offset_top = 302.0
 offset_right = 790.0
 offset_bottom = 492.0
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="Play" type="Button" parent="Panel/Buttons"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 46
 text = "PLAY"
+script = ExtResource("2")
+
+[node name="Levels" type="Button" parent="Panel/Buttons"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "LEVELS"
 script = ExtResource("2")
 
 [node name="Quit" type="Button" parent="Panel/Buttons"]

@@ -45,14 +45,26 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target) or _taken:
 		return
 	var offset := target.global_position - global_position
-	if _pulled or offset.length() < MAGNET_RANGE:
+	var magnet_range: float = (target as Player).magnet_range if target is Player else MAGNET_RANGE
+	if _pulled or offset.length() < magnet_range:
 		_pulled = true
 		_speed = minf(_speed + PULL_ACCELERATION * delta, PULL_MAX_SPEED)
 		global_position += offset.limit_length(_speed * delta)
+	elif target is Player and (target as Player).arena:
+		global_position += (target as Player).arena.hazards.flow_at(global_position) * delta
 
 
 func magnetize() -> void:
 	_pulled = true
+
+
+## A bandit got here first. Returns false if the robot is already pulling it in.
+func steal() -> bool:
+	if _taken or _pulled:
+		return false
+	_taken = true
+	queue_free()
+	return true
 
 
 func _on_body_entered(body: Node2D) -> void:

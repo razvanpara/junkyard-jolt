@@ -10,6 +10,9 @@ const BANNER_SECONDS := 1.7
 var _level: Level = null
 var _shown_score := 0.0
 var _low_health_pulse := 0.0
+var _stage_label: Label
+var _tip_label: Label
+var _power_label: Label
 
 @onready var _batteries: Array[TextureRect] = [$Health/Row/Battery1, $Health/Row/Battery2, $Health/Row/Battery3]
 @onready var _bolt_label: Label = $Bolts/Row/Count
@@ -38,6 +41,10 @@ static func format_time(seconds: float) -> String:
 
 func _ready() -> void:
 	visible = false
+	_stage_label = _make_label(Rect2(140, 112, 1000, 44), 32, Fx.CYAN)
+	_tip_label = _make_label(Rect2(140, 256, 1000, 40), 27, Color.WHITE)
+	_power_label = _make_label(Rect2(300, 664, 270, 40), 27, Color.WHITE)
+	_power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if _touch.enabled:
 		# The touch button replaces the dial and the key prompts.
 		$Wave.visible = false
@@ -54,9 +61,17 @@ func bind(level: Level) -> void:
 	_move_hint.visible = false
 	_wave_hint.visible = false
 	_low_health_pulse = 0.0
-	_bolt_label.text = "0/%d" % Level.BOLT_TARGET
-	_bolt_bar.max_value = Level.BOLT_TARGET
-	_bolt_bar.value = 0
+	_power_label.text = ""
+	var stage := level.stage
+	if stage.boss:
+		_bolt_label.text = "KING"
+		_bolt_bar.max_value = KingCrusher.MAX_HEALTH
+		_bolt_bar.value = KingCrusher.MAX_HEALTH
+	else:
+		_bolt_label.text = "0" if stage.endless else "0/%d" % level.bolt_target
+		_bolt_bar.max_value = Level.PERK_EVERY if stage.endless else level.bolt_target
+		_bolt_bar.value = 0
+	level.boss_health_changed.connect(_on_boss_health_changed)
 	for battery in _batteries:
 		battery.texture = FULL
 		battery.modulate = Color.WHITE
@@ -67,7 +82,16 @@ func bind(level: Level) -> void:
 	level.hint_changed.connect(_on_hint_changed)
 	level.player.shockwave_recharged.connect(_pop.bind(_wave_icon, 1.35))
 	level.player.shockwave_fired.connect(func(_at: Vector2) -> void: _pop(_wave_icon, 0.7))
-	_show_banner("COLLECT 25 BOLTS!", Fx.GOLD, 0.7)
+	_show_banner(stage.goal, Fx.GOLD, 0.7)
+	_stage_label.text = ("ENDLESS  -  %s" if stage.endless else "LEVEL " + str(stage.index + 1) + "  -  %s") % stage.title
+	_tip_label.text = stage.tip
+	for label: Label in [_stage_label, _tip_label]:
+		label.modulate.a = 0.0
+		var tween := label.create_tween()
+		tween.tween_interval(0.7)
+		tween.tween_property(label, "modulate:a", 1.0, 0.25)
+		tween.tween_interval(BANNER_SECONDS + (1.6 if label == _tip_label else 0.0))
+		tween.tween_property(label, "modulate:a", 0.0, 0.3)
 
 
 func unbind() -> void:
@@ -79,6 +103,7 @@ func _process(delta: float) -> void:
 	if _level == null:
 		return
 	_update_clock()
+	_update_power()
 	_shown_score = lerpf(_shown_score, _level.score, 1.0 - exp(-12.0 * delta))
 	_score_label.text = str(roundi(_shown_score))
 	_streak_bar.value = _level.streak_fraction()
@@ -100,32 +125,74 @@ func _process(delta: float) -> void:
 
 
 func _update_clock() -> void:
-	var seconds := ceili(_level.time_left)
+	var endless := _level.stage.endless
+	var seconds := int(_level.time_used()) if endless else ceili(_level.time_left)
 	var text := "%d:%02d" % [seconds / 60, seconds % 60]
 	if text == _time_label.text:
 		return
 	_time_label.text = text
-	var urgent := seconds <= Level.FINAL_COUNTDOWN
+	var urgent := not endless and seconds <= Level.FINAL_COUNTDOWN
 	_time_label.add_theme_color_override("font_color", URGENT if urgent else Color.WHITE)
 	if urgent:
 		_pop(_time_label, 1.25)
 		_pop(_time_icon, 1.25)
 
 
+func _update_power() -> void:
+	var player := _level.player
+	var best := 0.0
+	var kind := PowerUp.Kind.TURBO
+	for power: Array in [[player.overdrive_left, PowerUp.Kind.OVERDRIVE], [player.turbo_left, PowerUp.Kind.TURBO], [player.freeze_left, PowerUp.Kind.FREEZE]]:
+		if power[0] > best:
+			best = power[0]
+			kind = power[1]
+	_power_label.text = "" if best <= 0.0 else "%s %d" % [PowerUp.NAMES[kind].trim_suffix("!"), ceili(best)]
+	_power_label.add_theme_color_override("font_color", PowerUp.COLORS[kind])
+
+
+func _make_label(area: Rect2, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.position = area.position
+	label.size = area.size
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_constant_override("outline_size", 12)
+	add_child(label)
+	return label
+
+
+func _on_boss_health_changed(health: int) -> void:
+	_bolt_bar.value = health
+	_pop(_bolt_label, 1.4)
+
+
 func _on_bolts_changed(count: int) -> void:
-	_bolt_label.text = "%d/%d" % [mini(count, Level.BOLT_TARGET), Level.BOLT_TARGET]
-	_bolt_bar.value = count
+	if _level.stage.boss:
+		_pop(_bolt_icon, 1.3)
+		return
+	if _level.stage.endless:
+		_bolt_label.text = str(count)
+		_bolt_bar.value = count % Level.PERK_EVERY
+	else:
+		_bolt_label.text = "%d/%d" % [mini(count, _level.bolt_target), _level.bolt_target]
+		_bolt_bar.value = count
 	_pop(_bolt_label, 1.3)
 	_pop(_bolt_icon, 1.45)
 
 
 func _on_health_changed(health: int) -> void:
+	var worse := false
 	for i in _batteries.size():
 		var full := i < health
 		if not full and _batteries[i].texture == FULL:
+			worse = true
 			_pop(_batteries[i], 1.7)
 		_batteries[i].texture = FULL if full else EMPTY
-	_vignette.modulate.a = 0.9
+		_batteries[i].modulate = Color.WHITE
+	if worse:
+		_vignette.modulate.a = 0.9
 	_low_health_pulse = 0.01 if health == 1 else 0.0
 
 
@@ -138,7 +205,8 @@ func _on_streak_changed(streak: int) -> void:
 
 
 func _on_hatch_opened() -> void:
-	_bolt_label.text = "%d/%d" % [Level.BOLT_TARGET, Level.BOLT_TARGET]
+	if not _level.stage.boss:
+		_bolt_label.text = "%d/%d" % [_level.bolt_target, _level.bolt_target]
 	_show_banner("RUN TO THE HATCH!", Fx.GREEN, 0.0)
 
 

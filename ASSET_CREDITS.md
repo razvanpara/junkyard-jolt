@@ -40,3 +40,5 @@ Outlines are baked by `tools/bake_sprites.gd`.
 Original work, free to use with the project: bolts, nut, magnet, tin can and lid, patch,
 batteries, clock, arrow, exit hatch, litter, crane shadow, glow, sparks, puffs, stars, confetti,
 the app icon (all `.svg` files), the fence, and every shader.
+
+The sounds `explosion`, `power_up`, `boss_roar`, `steal` and `star` were synthesised for this project.

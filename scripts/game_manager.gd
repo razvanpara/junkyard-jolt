@@ -2,7 +2,7 @@ class_name GameManager
 extends Node
 ## Top-level flow: menu, playing, paused and results. Owns the current Level.
 
-enum State { MENU, PLAYING, PAUSED, RESULTS }
+enum State { MENU, PLAYING, PAUSED, RESULTS, PERK }
 
 const LEVEL_SCENE := preload("res://scenes/main/level.tscn")
 const WIPE_SECONDS := 0.32
@@ -10,6 +10,8 @@ const GAME_SIZE := Vector2(1280, 720)
 
 var state := State.MENU
 var level: Level = null
+## Index of the level being played.
+var stage := 0
 
 var _changing := false
 var _screen := GAME_SIZE
@@ -20,18 +22,25 @@ var _origin := Vector2.ZERO
 @onready var _menu: MainMenu = $UI/MainMenu
 @onready var _pause_menu: PauseMenu = $UI/PauseMenu
 @onready var _results: ResultsScreen = $UI/ResultsScreen
+@onready var _levels: StageSelect = $UI/StageSelect
+@onready var _perks: PerkScreen = $UI/PerkScreen
 @onready var _wipe: ColorRect = $UI/Wipe
 @onready var _touch: TouchControls = $UI/Hud/Touch
 
 
 func _ready() -> void:
-	_menu.play_pressed.connect(start_game)
+	_menu.play_pressed.connect(func() -> void: start_stage(SaveData.next_stage()))
+	_menu.levels_pressed.connect(show_levels)
+	_levels.back_pressed.connect(hide_levels)
+	_levels.stage_chosen.connect(start_stage)
+	_perks.perk_chosen.connect(_on_perk_chosen)
 	_menu.quit_pressed.connect(quit_game)
 	_pause_menu.resume_pressed.connect(resume_game)
 	_pause_menu.restart_pressed.connect(start_game)
 	_pause_menu.menu_pressed.connect(show_menu)
 	_results.play_again_pressed.connect(start_game)
 	_results.menu_pressed.connect(show_menu)
+	_results.next_pressed.connect(func() -> void: start_stage(stage + 1))
 	_enter_menu()
 	if _touch.enabled:
 		# Use the whole screen, so the controls can sit outside the 16:9 picture.
@@ -49,7 +58,7 @@ func apply_layout(screen: Vector2) -> void:
 		origin.y = 0.0
 	_origin = origin
 	_screen = screen
-	for panel: Control in [_hud, _menu, _pause_menu, _results]:
+	for panel: Control in [_hud, _menu, _levels, _perks, _pause_menu, _results]:
 		panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		panel.position = origin
 		panel.size = GAME_SIZE
@@ -80,6 +89,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			pause_game()
 		elif state == State.PAUSED:
 			resume_game()
+		elif state == State.MENU and _levels.visible:
+			hide_levels()
 
 
 func _notification(what: int) -> void:
@@ -88,6 +99,24 @@ func _notification(what: int) -> void:
 		pause_game()
 
 
+func start_stage(index: int) -> void:
+	if _changing:
+		return
+	stage = index
+	start_game()
+
+
+func show_levels() -> void:
+	_menu.close()
+	_levels.open()
+
+
+func hide_levels() -> void:
+	_levels.close()
+	_menu.open()
+
+
+## Plays the current stage from the start.
 func start_game() -> void:
 	_change_screen(_enter_game)
 
@@ -117,8 +146,9 @@ func quit_game() -> void:
 
 func _enter_game() -> void:
 	_menu.close()
-	_replace_level()
+	_replace_level(Stage.at(stage))
 	_hud.bind(level)
+	level.perk_ready.connect(_on_perk_ready)
 	level.finished.connect(_on_level_finished)
 	state = State.PLAYING
 	Audio.play_music("game")
@@ -127,22 +157,53 @@ func _enter_game() -> void:
 
 func _enter_menu() -> void:
 	_hud.unbind()
-	_replace_level()
+	_replace_level(_pick_backdrop())
 	state = State.MENU
 	Audio.play_music("menu")
 	_menu.open()
 	level.start(true)
 
 
-func _replace_level() -> void:
+## The menu plays in the background on any ordinary level the player has reached.
+func _pick_backdrop() -> Stage:
+	var reached := Stage.all().filter(func(option: Stage) -> bool:
+		return SaveData.is_unlocked(option.index) and not option.boss and not option.dark and not option.endless)
+	return reached.pick_random()
+
+
+func _on_perk_ready() -> void:
+	if state != State.PLAYING or not level.running:
+		return
+	state = State.PERK
+	get_tree().paused = true
+	Audio.duck_music(true)
+	Audio.play("combo_bonus")
+	_perks.open(Perks.offer(level.player))
+
+
+func _on_perk_chosen(id: String) -> void:
+	if state != State.PERK:
+		return
+	Perks.apply(id, level.player)
+	Audio.play("power_up")
+	_perks.close()
+	state = State.PLAYING
+	get_tree().paused = false
+	Audio.duck_music(false)
+
+
+func _replace_level(next: Stage) -> void:
 	get_tree().paused = false
 	_pause_menu.close()
 	_results.close()
+	_levels.close()
+	_perks.close()
 	if level:
 		# Leave the tree now so the old run's groups can't leak into the new one.
 		_world.remove_child(level)
 		level.queue_free()
 	level = LEVEL_SCENE.instantiate()
+	level.stage = next
 	_world.add_child(level)
 	_place_camera()
 
@@ -150,7 +211,7 @@ func _replace_level() -> void:
 func _on_level_finished(result: Dictionary) -> void:
 	state = State.RESULTS
 	_hud.unbind()
-	result.broken = SaveData.submit_result(result.score, result.victory, result.time)
+	result.broken = SaveData.submit_result(result.score, result.victory, result.time, result.stage, result.stars)
 	_results.open(result)
 
 

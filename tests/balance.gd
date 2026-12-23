@@ -1,6 +1,6 @@
 extends Node
 ## Dev tool: lets the bot play real runs and prints how they went, for tuning difficulty.
-## Usage: godot --headless --fixed-fps 60 --path . res://tests/balance.tscn -- <seed> <runs> [reaction seconds]
+## Usage: godot --headless --fixed-fps 60 --path . res://tests/balance.tscn -- <seed> <runs> [reaction seconds] [stage]
 
 const LEVEL := preload("res://scenes/main/level.tscn")
 
@@ -12,6 +12,8 @@ func _ready() -> void:
 	seed(int(args[0]))
 	for run in int(args[1]):
 		var level: Level = LEVEL.instantiate()
+		if args.size() > 3:
+			level.stage = Stage.at(int(args[3]))
 		add_child(level)
 		level.start()
 		level.player.autopilot = Autopilot.new()

@@ -1,6 +1,6 @@
 extends Node
 ## Dev tool: plays the real game with the bot and saves screenshots.
-## Usage: godot --path . res://tests/capture.tscn -- <output folder> [win|lose|menu]
+## Usage: godot --path . res://tests/capture.tscn -- <output folder> [win|lose|menu|stages]
 
 const MAIN := preload("res://scenes/main/main.tscn")
 
@@ -28,6 +28,39 @@ func _ready() -> void:
 			_main.pause_game()
 			await _wait(0.5)
 			await _shot("pause")
+		"stages":
+			for i in SaveData.stars.size():
+				SaveData.stars[i] = [3, 2, 3, 1, 1, 0, 0][i]
+				SaveData.scores[i] = [6980, 8210, 10420, 7010, 8430, 0, 0][i]
+			_main.show_levels()
+			await _wait(0.5)
+			await _shot("levels")
+			for i in Stage.all().size():
+				_main.stage = i
+				await _play_as_bot()
+				await _wait(0.4)
+				await _shot("stage%d_intro" % i)
+				await _wait(9.0)
+				_main.level.spawner.spawn_power_up(i % 5, _main.level.player.position + Vector2(90, 30))
+				await _shot("stage%d_a" % i)
+				if i == 2:
+					_main.level.explode(Vector2(860, 235))
+					await _wait(0.12)
+					await _shot("stage2_boom")
+				if i == 5:
+					while _main.level.boss.act != KingCrusher.Act.AIM:
+						await get_tree().process_frame
+					await _wait(0.3)
+					await _shot("stage5_aim")
+				await _wait(4.0)
+				await _shot("stage%d_b" % i)
+			_main._on_perk_ready()
+			await _wait(0.4)
+			await _shot("perks")
+			_main._on_perk_chosen("shield")
+			_main._on_level_finished({"victory": true, "reason": "escaped", "time": 58.2, "score": 8450, "bolts": 25, "stage": 1, "stars": 2})
+			await _wait(2.5)
+			await _shot("results")
 		"win":
 			await _play_as_bot()
 			for i in 6:

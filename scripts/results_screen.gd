@@ -4,6 +4,7 @@ extends Control
 
 signal play_again_pressed
 signal menu_pressed
+signal next_pressed
 
 const COUNT_UP_SECONDS := 0.8
 const CONFETTI_INTERVAL := 0.7
@@ -26,12 +27,16 @@ var _next_confetti := 0.0
 @onready var _bolts: Label = $Center/Panel/Rows/Stats/BoltsValue
 @onready var _time_value: Label = $Center/Panel/Rows/Stats/TimeValue
 @onready var _record: Label = $Center/Panel/Rows/Record
+@onready var _stars: StarRow = $Center/Panel/Rows/Stars
+@onready var _next: Button = $Center/Panel/Rows/Buttons/Next
 @onready var _again: Button = $Center/Panel/Rows/Buttons/Again
 
 
 func _ready() -> void:
 	visible = false
 	_again.pressed.connect(play_again_pressed.emit)
+	_next.pressed.connect(next_pressed.emit)
+	_stars.star_size = 21.0
 	$Center/Panel/Rows/Buttons/Menu.pressed.connect(menu_pressed.emit)
 	for gremlin in _gremlins:
 		gremlin.mood = EnemyVisual.Mood.DANCE
@@ -47,13 +52,28 @@ func open(result: Dictionary) -> void:
 	_loser.visible = not _victory
 	_title.text = (WON_LINES if _victory else WRECKED_LINES).pick_random()
 	_title.add_theme_color_override("font_color", Fx.GREEN if _victory else Fx.RED)
+	var stage := Stage.at(result.stage)
+	_next.visible = _victory and stage.index + 1 < Stage.ENDLESS_INDEX
+	_stars.visible = _victory
 	if _victory:
-		_subtitle.text = "The junkyard will miss you."
+		_stars.earned = result.stars
+		_stars.pop_in()
+	if stage.endless:
+		_title.text = "STORMED OUT!"
+		_subtitle.text = "You outlasted %d seconds of scrap." % int(result.time)
+	elif _victory and stage.boss:
+		_title.text = "KING SCRAPPED!"
+		_subtitle.text = "The junkyard has a new boss. It's you."
+	elif _victory:
+		_subtitle.text = _missing_star_tip(result, stage)
 	elif result.reason == "time":
 		_subtitle.text = "OUT OF TIME! The gremlins throw a party."
 	else:
 		_subtitle.text = "The gremlins throw a party."
-	_bolts.text = "%d / %d" % [mini(result.bolts, Level.BOLT_TARGET), Level.BOLT_TARGET]
+	if stage.endless or stage.boss:
+		_bolts.text = str(result.bolts)
+	else:
+		_bolts.text = "%d / %d" % [mini(result.bolts, stage.bolt_target), stage.bolt_target]
 	_time_value.text = Hud.format_time(result.time)
 	_record.text = _record_text(result)
 	_animate_in(result.score)
@@ -63,17 +83,25 @@ func close() -> void:
 	visible = false
 
 
+func _missing_star_tip(result: Dictionary, stage: Stage) -> String:
+	if result.stars == 3:
+		return "Perfect! The junkyard will miss you."
+	if result.time > stage.par_time:
+		return "Escape within %d seconds for another star." % int(stage.par_time)
+	return "Keep %d batteries for another star." % Level.STAR_HEALTH
+
+
 func _record_text(result: Dictionary) -> String:
 	var broken: Dictionary = result.broken
 	if broken.time:
 		return "NEW FASTEST ESCAPE!"
 	if broken.score:
 		return "NEW BEST SCORE!"
-	return "BEST SCORE  %d" % SaveData.best_score
+	return "BEST SCORE  %d" % SaveData.scores[result.stage]
 
 
 func _animate_in(score: int) -> void:
-	_again.grab_focus()
+	(_next if _next.visible else _again).grab_focus()
 	modulate.a = 0.0
 	# Containers settle one frame after becoming visible.
 	await get_tree().process_frame

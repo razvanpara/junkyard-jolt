@@ -27,11 +27,42 @@ const JUNK: Array[Texture2D] = [
 const CAR_COUNT := 5
 const JUNK_TINT := Color(0.66, 0.6, 0.74)
 
+const OBSTACLE_SCENES := {
+	"barrel": preload("res://scenes/environment/barrel.tscn"),
+	"bomb": preload("res://scenes/environment/explosive_barrel.tscn"),
+	"car": preload("res://scenes/environment/car_wreck.tscn"),
+	"crate": preload("res://scenes/environment/crate.tscn"),
+	"crate_metal": preload("res://scenes/environment/crate_metal.tscn"),
+	"tires": preload("res://scenes/environment/tires.tscn"),
+}
+
+var hazards := ArenaHazards.new()
+
 @onready var _junk_pile: Node2D = $JunkPile
+@onready var _obstacles: Node2D = $Obstacles
 
 
 func _ready() -> void:
+	add_child(hazards)
+	move_child(hazards, $Decals.get_index() + 1)
 	_pile_junk()
+
+
+## Swaps the painted layout for the one this stage asks for.
+func build(stage: Stage) -> void:
+	hazards.oil = stage.oil
+	hazards.belts = stage.belts
+	hazards.queue_redraw()
+	if stage.obstacles.is_empty():
+		return
+	for node in _obstacles.get_children():
+		_obstacles.remove_child(node)
+		node.queue_free()
+	for entry: Array in stage.obstacles:
+		var obstacle: Obstacle = OBSTACLE_SCENES[entry[0]].instantiate()
+		obstacle.position = entry[1]
+		obstacle.rotation = entry[2]
+		_obstacles.add_child(obstacle)
 
 
 func obstacles() -> Array[Obstacle]:

@@ -1,7 +1,7 @@
 # Junkyard Jolt
 
-You are a small magnetic robot stuck in a junkyard. Collect 25 bolts, blast the scrap
-monsters away, and jump into the exit hatch before two minutes run out.
+You are a small magnetic robot stuck in a junkyard. Collect bolts, blast the scrap monsters
+away, and jump into the exit hatch before time runs out. Six levels, a boss and an endless mode.
 
 ![The magnetic shockwave](docs/shockwave.png)
 
@@ -34,12 +34,28 @@ on screen. To try them on a computer, run `godot --path . -- --touch` with
 - **Streaks:** quick pickups in a row are worth up to 5x. Every fourth one drops a golden bolt.
 - **Score:** leftover time and health add a bonus when you escape. Best score and fastest escape are saved.
 
+## Levels
+
+| Level | Twist |
+|---|---|
+| 1 The Junkyard | The basics |
+| 2 Oil Alley | Oil makes everyone slide; Bolt Bandits steal bolts |
+| 3 Boom Yard | Shockwaves light explosive barrels; Fuse Bombers walk up and explode |
+| 4 Belt Chaos | Conveyor belts carry bolts, monsters and you |
+| 5 Blackout | Only your headlight and red eyes in the dark |
+| 6 King Crusher | Boss: make him ram something, then blast him while he's dizzy |
+| Scrap Storm | Endless. Every 10 bolts, pick an upgrade. Unlocks after level 3 |
+
+Each level has three stars: escape, keep two batteries, beat the target time.
+Power-ups appear during a run: Overdrive, Shield, Turbo, Freeze and Repair.
+
 ## Project layout
 
 | Path | Contents |
 |---|---|
 | `scripts/game_manager.gd` | Menu, play, pause and results flow |
 | `scripts/level.gd` | Rules of one run: score, timer, streak, win and lose |
+| `scripts/stage.gd` | Data for every level: layout, hazards, enemies, goals. Add levels here |
 | `scripts/spawn_manager.gd` | Spawning and the `DIFFICULTY` table |
 | `scripts/player.gd`, `enemy_base.gd`, `shockwave.gd` | Core gameplay |
 | `scripts/*_visual.gd`, `fx.gd` | Animation and effects, separate from the rules |

@@ -28,7 +28,7 @@ func _decide(player: Player) -> Vector2:
 	var direction := here.direction_to(goal) if here.distance_to(goal) > 6.0 else Vector2.ZERO
 	var closest := INF
 	for enemy: EnemyBase in tree.get_nodes_in_group("enemies"):
-		if enemy.state != EnemyBase.State.CHASING:
+		if enemy.state != EnemyBase.State.CHASING or not enemy.dangerous:
 			continue
 		var away := here - enemy.global_position
 		closest = minf(closest, away.length())
@@ -45,6 +45,10 @@ func _decide(player: Player) -> Vector2:
 		if gap < OBSTACLE_MARGIN and to_obstacle.dot(direction) > 0.0:
 			var side := to_obstacle.normalized().orthogonal()
 			direction += side * signf(side.dot(direction) + 0.01) * 1.6
+	for barrel: ExplosiveBarrel in tree.get_nodes_in_group("explosives"):
+		var away := here - barrel.global_position
+		if barrel.is_lit() and away.length() < Level.EXPLOSION_RADIUS:
+			direction += away.normalized() * 4.0
 	if closest < BLAST_DISTANCE and player.shockwave_charge() >= 1.0:
 		player.request_shockwave()
 	return direction.limit_length(1.0)
