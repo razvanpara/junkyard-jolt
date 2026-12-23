@@ -14,8 +14,10 @@ var _checks := 0
 
 func _ready() -> void:
 	SaveData.persist = false
-	SaveData.best_score = 0
-	SaveData.best_time = 0.0
+	SaveData.clear_records()
+	SaveData.upgrades = {}
+	SaveData.scrap = 0
+	SaveData.paints = ["sunny"]
 	var group := OS.get_cmdline_user_args()[0]
 	_main = MAIN.instantiate()
 	add_child(_main)
@@ -271,6 +273,284 @@ func _test_touch() -> void:
 	var camera: Camera2D = _main.level.get_node("Camera")
 	_check(camera.position.y == 1385.0 and (_main.get_node("UI/Hud") as Control).position == Vector2.ZERO, "portrait puts the game on top")
 	_check(touch.stick_home.y - TouchControls.STICK_RADIUS * 2.0 > 720.0 and touch.wave_center.y - TouchControls.WAVE_RADIUS * 2.0 > 720.0, "portrait controls sit below the game")
+
+
+func _test_stages() -> void:
+	_check(SaveData.is_unlocked(0) and not SaveData.is_unlocked(1), "only the first level starts unlocked")
+	_main.show_levels()
+	_check(_main.get_node("UI/StageSelect").visible, "level select opens")
+	_main.hide_levels()
+	for stage in Stage.all():
+		_main.stage = stage.index
+		var level := await _quiet_level()
+		_check(level.stage == stage, "%s loads" % stage.title)
+		var reachable := _reachable_cells(level.arena)
+		var bad := 0
+		for i in 200:
+			var point := level.arena.random_point([] as Array[Vector2], 0.0)
+			bad += int(not reachable.has(Vector2i(point / 8.0)))
+		_check(bad == 0, "%s: every bolt spot is reachable (%d bad)" % [stage.title, bad])
+		_check(reachable.has(Vector2i(level.hatch.position / 8.0)), "%s: hatch is reachable" % stage.title)
+		var clear := true
+		for offset: Vector2 in [Vector2.ZERO, Vector2(150, 0), Vector2(225, 0), Vector2(-190, 40)]:
+			clear = clear and level.arena.is_clear(Vector2(640, 370) + offset)
+		_check(clear, "%s: opening bolts are clear of junk" % stage.title)
+	SaveData.submit_result(100, true, 60.0, 0, 2)
+	_check(SaveData.is_unlocked(1) and SaveData.next_stage() == 1, "winning unlocks the next level")
+	_check(not SaveData.is_unlocked(Stage.ENDLESS_INDEX), "endless is still locked")
+	SaveData.stars[2] = 1
+	_check(SaveData.is_unlocked(Stage.ENDLESS_INDEX), "endless unlocks after level three")
+
+	_main.stage = 1
+	var oily := await _quiet_level()
+	var puddle := oily.stage.oil[1]
+	oily.player.position = Vector2(puddle.x - 30, puddle.y)
+	_hold(Vector2.RIGHT)
+	await _wait(0.15)
+	_check(oily.player.velocity.length() < 120.0, "oil makes it hard to get going")
+	_hold(Vector2.ZERO)
+	_main.stage = 3
+	var belted := await _quiet_level()
+	belted.player.position = Vector2(400, 207)
+	await _wait(0.5)
+	_check(belted.player.position.x > 450.0, "belts carry the robot")
+
+
+func _test_enemies() -> void:
+	var level := await _quiet_level()
+	level.player.position = Vector2(640, 370)
+	var bandit := _spawn(level, preload("res://scenes/enemies/bolt_bandit.tscn"), Vector2(1000, 560)) as BoltBandit
+	level.spawner._spawn_bolt(Vector2(1060, 560))
+	await _wait(1.6)
+	_check(bandit.loot == 1, "bandit steals a bolt")
+	bandit.blast(Vector2(900, 560), 0.2)
+	await _tick()
+	await _tick()
+	var golden := get_tree().get_nodes_in_group("bolts").filter(func(bolt: Bolt) -> bool: return bolt.golden).size()
+	_check(bandit.loot == 0 and golden == 1, "a blast makes it drop gold")
+	bandit.queue_free()
+
+	var bomber := _spawn(level, preload("res://scenes/enemies/fuse_bomber.tscn"), Vector2(300, 370)) as FuseBomber
+	var victim := _spawn(level, GREMLIN, Vector2(330, 420))
+	await _wait(0.6)
+	bomber.blast(bomber.position + Vector2(0, 1), 0.0)
+	await _wait(1.5)
+	_check(not is_instance_valid(bomber) and (not is_instance_valid(victim) or victim.state == EnemyBase.State.DEAD), "bomber takes its neighbour with it")
+	_check(level.player.health == 3, "far away robot is unharmed")
+
+	var before := level.player.health
+	level.player.power_up(PowerUp.Kind.SHIELD)
+	level.player.take_hit(Vector2.ZERO)
+	_check(level.player.health == before and not level.player.shield, "shield absorbs one hit")
+	level.player.power_up(PowerUp.Kind.FREEZE)
+	var still := _spawn(level, GREMLIN, Vector2(900, 200))
+	await _wait(1.0)
+	_check(still.position.distance_to(Vector2(900, 200)) < 1.0, "freeze stops enemies")
+	level.player.power_up(PowerUp.Kind.OVERDRIVE)
+	var waves := [0]
+	level.player.shockwave_fired.connect(func(_at: Vector2) -> void: waves[0] += 1)
+	for i in 3:
+		await _press("shockwave")
+		await _wait(0.6)
+	_check(waves[0] == 3, "overdrive fires quickly (%d)" % waves[0])
+
+	_main.stage = 2
+	var yard := await _quiet_level()
+	yard.player.position = Vector2(640, 370)
+	var barrel: ExplosiveBarrel = yard.arena.obstacles()[0]
+	barrel.wobble()
+	await _wait(1.2)
+	_check(barrel.gone, "bumped barrel explodes")
+	await _wait(ExplosiveBarrel.RESPAWN_SECONDS + 0.5)
+	_check(not barrel.gone and barrel.avoid_radius > 0.0, "a new barrel arrives")
+	yard.player.position = barrel.position + Vector2(70, 0)
+	barrel.ignite(0.1)
+	await _wait(0.3)
+	_check(yard.player.health == 2, "explosions hurt the robot too")
+
+
+func _test_boss() -> void:
+	_main.stage = 5
+	var level := await _quiet_level()
+	var boss := level.boss
+	level.player.invincible = true
+	_check(boss != null and not level.hatch.is_open, "the king is home")
+	await _wait(0.6)
+	boss.blast(level.player.position, 1.0)
+	_check(boss.health == KingCrusher.MAX_HEALTH, "wide awake he shrugs off the shockwave")
+	var seen := {}
+	for i in 1500:
+		await get_tree().physics_frame
+		seen[boss.act] = true
+		if boss.act == KingCrusher.Act.DIZZY:
+			break
+	_check(boss.act == KingCrusher.Act.DIZZY and seen.has(KingCrusher.Act.CHARGE), "charging into junk makes him dizzy")
+	boss._hurt_pause = 0.0
+	var health := boss.health
+	boss.blast(level.player.position, 1.0)
+	_check(boss.health == health - 1, "dizzy, he can be hurt")
+	level.explode(boss.position + Vector2(400, 0))
+	_check(boss.health == health - 1, "distant explosions miss him")
+	while boss.health > 0:
+		boss._hurt_pause = 0.0
+		boss.caught_in_explosion(boss.position)
+	await _wait(1.0)
+	_check(level.hatch.is_open and level.running, "beating him opens the hatch")
+	level.player.position = level.hatch.position
+	await _wait(4.0)
+	_check(_main.state == GameManager.State.RESULTS and SaveData.stars[5] == 3, "victory with three stars")
+	_check((_main.get_node("UI/ResultsScreen/Center/Panel/Rows/Buttons/Next") as Button).visible and SaveData.is_unlocked(6), "beating the king opens the foundry")
+
+
+func _test_endless() -> void:
+	_main.stage = Stage.ENDLESS_INDEX
+	var level := await _quiet_level()
+	level.bolts = 9
+	level.spawner._spawn_bolt(level.player.position + Vector2(5, 0))
+	await _wait(0.4)
+	_check(_main.state == GameManager.State.PERK and get_tree().paused, "ten bolts offer an upgrade")
+	_main._on_perk_chosen("radius")
+	_check(_main.state == GameManager.State.PLAYING and level.player.wave_radius > Shockwave.RADIUS, "the upgrade applies")
+	for perk in Perks.ALL:
+		Perks.apply(perk.id, level.player)
+	_check(level.player.shield and level.player.aftershock and level.player.cooldown_seconds < Player.SHOCKWAVE_COOLDOWN, "upgrades stack")
+	level.player.shield = false
+	level.player.shield_regrows = false
+	level.bolts = 60
+	await _wait(0.5)
+	_check(level.running and not level.hatch.is_open, "there is no way out")
+	for i in 3:
+		level.player.take_hit(Vector2.ZERO)
+		await _wait(1.1)
+	await _wait(3.0)
+	_check(_main.state == GameManager.State.RESULTS and SaveData.stars[Stage.ENDLESS_INDEX] == 0, "wrecked robots end the storm")
+
+
+func _test_foundry() -> void:
+	_main.stage = 6
+	var level := await _quiet_level()
+	var player := level.player
+	var pool := level.stage.lava[0]
+	var center := Vector2(pool.x, pool.y)
+	player.position = center + Vector2(pool.z - 14.0, 0)
+	await _wait(0.4)
+	_check(player.health == 2 and player.position.distance_to(center) > pool.z, "molten metal burns and throws the robot out")
+	await _wait(1.0)
+	player.position = center + Vector2(-pool.z - 8.0, 0)
+	_hold(Vector2.RIGHT)
+	await _press("dash")
+	_hold(Vector2.ZERO)
+	await _wait(0.4)
+	_check(player.health == 2 and player.position.x > center.x + pool.z * 0.8, "a dash crosses it unharmed")
+	_check(player.dash_charge() < 1.0, "dash has to recharge")
+	var victim := _spawn(level, GREMLIN, center + Vector2(pool.z + 60.0, 0))
+	await _wait(0.6)
+	victim.position = center + Vector2(pool.z + 40.0, 0)
+	victim.blast(victim.position + Vector2(40, 0), 0.9)
+	await _wait(0.4)
+	_check(not is_instance_valid(victim) or victim.state == EnemyBase.State.DEAD, "monsters melt")
+	var walker := _spawn(level, GREMLIN, center + Vector2(-pool.z - 60.0, 0))
+	player.invincible = true
+	player.position = center + Vector2(pool.z + 60.0, 0)
+	await _wait(3.5)
+	_check(is_instance_valid(walker) and walker.state != EnemyBase.State.DEAD, "but they walk around it")
+	if is_instance_valid(walker):
+		walker.queue_free()
+
+	var shots := [0]
+	var spitter := _spawn(level, preload("res://scenes/enemies/nut_spitter.tscn"), Vector2(700, 380)) as NutSpitter
+	spitter.spat.connect(func(_from: Vector2, _direction: Vector2) -> void: shots[0] += 1)
+	player.position = Vector2(960, 400)
+	for i in 600:
+		await get_tree().physics_frame
+		if shots[0] > 0:
+			break
+	_check(shots[0] == 1, "spitter spits")
+	var shot := get_tree().get_first_node_in_group("shots") as NutShot
+	spitter.position = Vector2(700, 380)
+	shot.position = Vector2(890, 392)
+	shot.send_back(player.position)
+	await _wait(0.6)
+	_check(not is_instance_valid(spitter) or spitter.state == EnemyBase.State.DEAD, "a returned nut takes out the spitter")
+
+	_main.stage = 7
+	level = await _quiet_level()
+	level.player.position = level.stage.warps[0][0]
+	await _wait(0.2)
+	_check(level.player.position.distance_to(level.stage.warps[0][1]) < 5.0, "pads warp once and hold still")
+
+	_main.stage = 8
+	level = await _quiet_level()
+	var turret := level.arena.lasers[0]
+	turret._time = LaserTurret.OFF_SECONDS + 0.1
+	turret._angle = 0.0
+	level.player.position = turret.position + Vector2(130, 6)
+	await _wait(0.2)
+	_check(level.player.health == 2, "lasers hurt")
+	turret._time = 0.0
+	level.player._invulnerable = 0.0
+	turret._angle = 0.0
+	level.player.position = turret.position + Vector2(130, 6)
+	await _wait(0.3)
+	_check(level.player.health == 2, "but not while they rest")
+
+	_main.stage = 9
+	level = await _quiet_level()
+	level.player.invincible = true
+	var baron := level.boss as BaronGrab
+	await _wait(1.2)
+	baron.blast(level.player.position, 1.0)
+	_check(baron.health == BaronGrab.MAX_HEALTH and not baron.can_be_struck(), "the baron is out of reach on his cable")
+	for i in 2000:
+		await get_tree().physics_frame
+		if baron.act == BaronGrab.Act.STUCK:
+			break
+	_check(baron.act == BaronGrab.Act.STUCK and baron.position.distance_to(level.player.position) < 60.0, "he lands on the robot's spot")
+	baron.blast(level.player.position, 1.0)
+	_check(baron.health == BaronGrab.MAX_HEALTH - 1, "stuck, he can be hurt")
+	while baron.health > 0:
+		baron.act = BaronGrab.Act.STUCK
+		baron._hurt_pause = 0.0
+		baron.caught_in_explosion(baron.position)
+	await _wait(0.5)
+	_check(level.hatch.is_open, "beating him opens the hatch")
+
+
+func _test_workshop() -> void:
+	_main.show_workshop()
+	_check(_main.get_node("UI/WorkshopScreen").visible, "workshop opens")
+	_check(not Workshop.buy_upgrade(Workshop.UPGRADES[0]), "no scrap, no deal")
+	SaveData.scrap = 1000
+	_check(Workshop.buy_upgrade(Workshop.UPGRADES[0]) and SaveData.scrap == 960, "upgrade costs scrap")
+	for i in 5:
+		Workshop.buy_upgrade(Workshop.UPGRADES[0])
+	_check(SaveData.upgrade_level("magnet") == 3, "upgrades stop at their maximum")
+	SaveData.scrap = 500
+	Workshop.buy_upgrade(Workshop.UPGRADES[4])
+	_check(Workshop.use_paint(Workshop.PAINTS[2]) and SaveData.paint == "mint", "paint goes on")
+	var left := SaveData.scrap
+	Workshop.use_paint(Workshop.PAINTS[0])
+	Workshop.use_paint(Workshop.PAINTS[2])
+	_check(SaveData.scrap == left, "owned paint is free")
+	_main.hide_workshop()
+	var level := await _quiet_level()
+	_check(level.player.magnet_range > Bolt.MAGNET_RANGE * 1.7 and level.player.ram, "upgrades are fitted in the next run")
+	level.player.position = Vector2(700, 370)
+	var gremlin := _spawn(level, GREMLIN, Vector2(800, 370))
+	level.player.invincible = true
+	await _wait(0.6)
+	gremlin.position = Vector2(790, 370)
+	_hold(Vector2.RIGHT)
+	await _press("dash")
+	await _wait(0.15)
+	_hold(Vector2.ZERO)
+	_check(gremlin.state == EnemyBase.State.BLASTED, "ram plate knocks monsters away")
+	level.spawner._spawn_bolt(level.player.position + Vector2(5, 0))
+	await _wait(0.2)
+	var before := SaveData.scrap
+	level.time_left = 0.1
+	await _wait(3.0)
+	_check(SaveData.scrap == before + 1, "collected bolts are banked, even in defeat")
 
 
 func _finger(index: int, at: Vector2, pressed: bool) -> void:

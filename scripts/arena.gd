@@ -27,11 +27,54 @@ const JUNK: Array[Texture2D] = [
 const CAR_COUNT := 5
 const JUNK_TINT := Color(0.66, 0.6, 0.74)
 
+const OBSTACLE_SCENES := {
+	"barrel": preload("res://scenes/environment/barrel.tscn"),
+	"bomb": preload("res://scenes/environment/explosive_barrel.tscn"),
+	"car": preload("res://scenes/environment/car_wreck.tscn"),
+	"crate": preload("res://scenes/environment/crate.tscn"),
+	"crate_metal": preload("res://scenes/environment/crate_metal.tscn"),
+	"tires": preload("res://scenes/environment/tires.tscn"),
+}
+
+var hazards := ArenaHazards.new()
+var warps := WarpPads.new()
+var lasers: Array[LaserTurret] = []
+
 @onready var _junk_pile: Node2D = $JunkPile
+@onready var _obstacles: Node2D = $Obstacles
 
 
 func _ready() -> void:
+	add_child(hazards)
+	move_child(hazards, $Decals.get_index() + 1)
+	hazards.add_sibling(warps)
 	_pile_junk()
+
+
+## Swaps the painted layout for the one this stage asks for.
+func build(stage: Stage) -> void:
+	hazards.oil = stage.oil
+	hazards.belts = stage.belts
+	hazards.lava = stage.lava
+	warps.pairs = stage.warps
+	hazards.queue_redraw()
+	if stage.obstacles.is_empty():
+		return
+	for node in _obstacles.get_children():
+		_obstacles.remove_child(node)
+		node.queue_free()
+	for entry: Array in stage.obstacles:
+		var obstacle: Obstacle = OBSTACLE_SCENES[entry[0]].instantiate()
+		obstacle.position = entry[1]
+		obstacle.rotation = entry[2]
+		_obstacles.add_child(obstacle)
+	for entry: Array in stage.lasers:
+		var turret := LaserTurret.new()
+		turret.position = entry[0]
+		turret.length = entry[1]
+		turret.spin = entry[2]
+		add_child(turret)
+		lasers.append(turret)
 
 
 func obstacles() -> Array[Obstacle]:
@@ -43,8 +86,11 @@ func obstacles() -> Array[Obstacle]:
 
 ## True if a robot-sized object fits here.
 func is_clear(point: Vector2, clearance := BOLT_CLEARANCE) -> bool:
-	if not WALKABLE.grow(-BOLT_WALL_INSET).has_point(point):
+	if not WALKABLE.grow(-BOLT_WALL_INSET).has_point(point) or hazards.near_lava(point, clearance):
 		return false
+	for pair: Array in warps.pairs:
+		if minf(point.distance_to(pair[0]), point.distance_to(pair[1])) < WarpPads.RADIUS + clearance:
+			return false
 	for obstacle in obstacles():
 		if obstacle.global_position.distance_to(point) < obstacle.avoid_radius + clearance:
 			return false
@@ -82,6 +128,8 @@ func random_edge_point(player_position: Vector2, min_distance: float) -> Vector2
 			1: point.x = area.end.x
 			2: point.y = area.position.y
 			3: point.y = area.end.y
+		if hazards.near_lava(point, EDGE_INSET):
+			continue
 		if point.distance_to(player_position) >= min_distance:
 			return point
 		if point.distance_to(player_position) > best.distance_to(player_position):

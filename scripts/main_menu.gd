@@ -4,6 +4,8 @@ extends Control
 
 signal play_pressed
 signal quit_pressed
+signal levels_pressed
+signal workshop_pressed
 
 const LETTER_STAGGER := 0.045
 
@@ -17,7 +19,12 @@ var _rest: Array[Vector2] = []
 
 func _ready() -> void:
 	_play.pressed.connect(play_pressed.emit)
+	$Panel/Buttons/Row/Levels.pressed.connect(levels_pressed.emit)
+	$Panel/Buttons/Row/Workshop.pressed.connect(workshop_pressed.emit)
+	_add_dash_prompt()
 	$Panel/Buttons/Quit.pressed.connect(quit_pressed.emit)
+	# A web page can't close itself.
+	$Panel/Buttons/Quit.visible = not OS.has_feature("web")
 	# Keyboard prompts mean nothing on a phone.
 	$Controls.visible = not (DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args())
 	_letters.append_array(_build_word("JUNKYARD", Vector2(640, 92), 104, Color("ffc22e"), 4.0))
@@ -31,9 +38,11 @@ func open() -> void:
 	_time = 0.0
 	_play.grab_focus()
 	_record.visible = SaveData.best_score > 0
-	_record.text = "BEST SCORE  %d" % SaveData.best_score
-	if SaveData.best_time > 0.0:
-		_record.text += "      FASTEST ESCAPE  %s" % Hud.format_time(SaveData.best_time)
+	_record.text = "NEXT UP: %s" % Stage.at(SaveData.next_stage()).title
+	_record.text += "      STARS  %d / %d" % [SaveData.total_stars(), Stage.ENDLESS_INDEX * 3]
+	var endless := SaveData.scores[Stage.ENDLESS_INDEX]
+	if endless > 0:
+		_record.text += "      STORM  %d" % endless
 
 
 func close() -> void:
@@ -50,6 +59,23 @@ func _process(delta: float) -> void:
 		letter.scale = Vector2.ONE * ease(intro, 0.3) * (1.0 + sin(intro * PI) * 0.35)
 		letter.position = _rest[i] + Vector2(0.0, sin(_time * 2.6 + i * 0.55) * 5.0)
 		letter.rotation = sin(_time * 1.9 + i * 1.7) * 0.05
+
+
+## Same look as the other key prompts, copied from the blast one.
+func _add_dash_prompt() -> void:
+	var row := $Controls/Row
+	var at := row.get_node("Blast").get_index() + 1
+	for part: String in ["Gap1", "KeyW", "Move"]:
+		var copy := row.get_node(part).duplicate()
+		copy.name = "Dash" + part
+		row.add_child(copy)
+		row.move_child(copy, at)
+		at += 1
+	for gap: String in ["Gap1", "Gap2", "DashGap1"]:
+		(row.get_node(gap) as Control).custom_minimum_size.x = 4.0
+	(row.get_node("KeySpace") as Control).custom_minimum_size.x = 84.0
+	(row.get_node("DashKeyW/Text") as Label).text = "E"
+	(row.get_node("DashMove") as Label).text = "DASH"
 
 
 ## Lays the word out one label per letter so each can bounce on its own.

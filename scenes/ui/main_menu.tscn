@@ -47,16 +47,34 @@ mouse_filter = 2
 
 [node name="Buttons" type="VBoxContainer" parent="Panel"]
 layout_mode = 0
-offset_left = 490.0
+offset_left = 440.0
 offset_top = 302.0
-offset_right = 790.0
+offset_right = 840.0
 offset_bottom = 492.0
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="Play" type="Button" parent="Panel/Buttons"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 46
 text = "PLAY"
+script = ExtResource("2")
+
+[node name="Row" type="HBoxContainer" parent="Panel/Buttons"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Levels" type="Button" parent="Panel/Buttons/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 26
+text = "LEVELS"
+script = ExtResource("2")
+
+[node name="Workshop" type="Button" parent="Panel/Buttons/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 26
+text = "WORKSHOP"
 script = ExtResource("2")
 
 [node name="Quit" type="Button" parent="Panel/Buttons"]
@@ -67,7 +85,7 @@ script = ExtResource("2")
 
 [node name="Controls" type="PanelContainer" parent="."]
 layout_mode = 0
-offset_left = 60.0
+offset_left = 44.0
 offset_top = 560.0
 offset_right = 850.0
 offset_bottom = 652.0
@@ -184,7 +202,7 @@ vertical_alignment = 1
 [node name="Blast" type="Label" parent="Controls/Row"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
-text = "MAGNET BLAST"
+text = "BLAST"
 
 [node name="Gap2" type="Control" parent="Controls/Row"]
 layout_mode = 2

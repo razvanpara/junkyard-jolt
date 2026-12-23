@@ -10,6 +10,10 @@ signal health_changed(health: int)
 signal hatch_opened
 signal hint_changed(hint: StringName)
 signal finished(result: Dictionary)
+## Endless mode: time to choose an upgrade.
+signal perk_ready
+signal boss_arrived(boss: Boss)
+signal boss_health_changed(health: int)
 
 const BOLT_TARGET := 25
 const TIME_LIMIT := 120.0
@@ -24,6 +28,16 @@ const TIME_BONUS_PER_SECOND := 20
 const HEALTH_BONUS := 250
 const INTRO_SECONDS := 0.55
 const SHOCKWAVE_HINT_DISTANCE := 190.0
+const PERK_EVERY := 10
+const EXPLOSION_RADIUS := 150.0
+## Within this share of the radius it is deadly for enemies, and hurts the robot.
+const EXPLOSION_CORE := 0.7
+const CRUSH_COMBO_SECONDS := 0.7
+const CRUSH_COMBO_BONUS := 100
+const AFTERSHOCK_DELAY := 0.45
+## An escape with this many batteries earns a star.
+const STAR_HEALTH := 2
+const GOLD_SCRAP := 3
 
 const SHOCKWAVE_SCENE := preload("res://scenes/effects/shockwave.tscn")
 
@@ -32,6 +46,12 @@ var bolts := 0
 var streak := 0
 var time_left := TIME_LIMIT
 var running := false
+## Set before the level enters the tree.
+var stage: Stage = Stage.at(0)
+var bolt_target := BOLT_TARGET
+var boss: Boss = null
+## Banked for the workshop when the run ends.
+var scrap := 0
 
 var _attract := false
 var _streak_timer := 0.0
@@ -39,6 +59,10 @@ var _hitstop_id := 0
 var _hint := &""
 var _has_moved := false
 var _has_blasted := false
+var _survived := 0.0
+var _crush_combo := 0
+var _last_crush := -10.0
+var _clock := 0.0
 
 @onready var arena: Arena = $Arena
 @onready var player: Player = $Entities/Player
@@ -52,6 +76,7 @@ var _has_blasted := false
 
 
 func _ready() -> void:
+	_apply_stage()
 	_hatch_arrow.visible = false
 	player.shockwave_fired.connect(_on_shockwave_fired)
 	player.shockwave_recharged.connect(_on_shockwave_recharged)
@@ -62,6 +87,41 @@ func _ready() -> void:
 	spawner.bolt_spawned.connect(func(bolt: Bolt) -> void: bolt.collected.connect(_on_bolt_collected))
 	spawner.enemy_spawned.connect(_on_enemy_spawned)
 	spawner.enemy_announced.connect(_on_enemy_announced)
+	spawner.power_up_spawned.connect(func(power_up: PowerUp) -> void: power_up.taken.connect(_on_power_up_taken))
+	player.shield_broken.connect(_on_shield_broken)
+
+
+func _apply_stage() -> void:
+	bolt_target = stage.bolt_target
+	time_left = stage.time_limit
+	spawner.stage = stage
+	arena.build(stage)
+	player.arena = arena
+	for turret in arena.lasers:
+		turret.player = player
+	arena.warps.warped.connect(_on_warped)
+	player.dashed.connect(_on_dashed)
+	hatch.position = stage.hatch
+	hatch.visible = not stage.endless
+	for barrel: Node in arena.obstacles():
+		if barrel is ExplosiveBarrel:
+			(barrel as ExplosiveBarrel).exploded.connect(explode)
+	if stage.mood != Color.WHITE:
+		var tint := CanvasModulate.new()
+		tint.color = stage.mood
+		add_child(tint)
+	if stage.dark:
+		player.add_child(_make_light(Color(1.0, 0.93, 0.8), 1.5, 3.6))
+		hatch.add_child(_make_light(Color(1.0, 0.6, 0.5), 0.8, 1.3))
+
+
+func _make_light(color: Color, energy: float, size: float) -> PointLight2D:
+	var light := PointLight2D.new()
+	light.texture = Fx.GLOW
+	light.color = color
+	light.energy = energy
+	light.texture_scale = size
+	return light
 
 
 func _exit_tree() -> void:
@@ -75,16 +135,20 @@ func start(attract := false) -> void:
 	if attract:
 		player.autopilot = Autopilot.new()
 		player.invincible = true
+	else:
+		Workshop.fit(player)
 	await _drop_in_player()
 	player.controllable = true
 	running = true
 	spawner.begin(arena, player, _entities, _bolts)
+	if stage.boss:
+		_bring_in_boss()
 	if not attract:
 		_set_hint(&"move")
 
 
 func time_used() -> float:
-	return TIME_LIMIT - time_left
+	return _survived if stage.endless else stage.time_limit - time_left
 
 
 func streak_fraction() -> float:
@@ -94,6 +158,7 @@ func streak_fraction() -> float:
 func _physics_process(delta: float) -> void:
 	if not running:
 		return
+	_clock += delta
 	if _streak_timer > 0.0:
 		_streak_timer -= delta
 		if _streak_timer <= 0.0:
@@ -114,6 +179,9 @@ func _process(_delta: float) -> void:
 
 
 func _tick_clock(delta: float) -> void:
+	if stage.endless:
+		_survived += delta
+		return
 	var before := ceili(time_left)
 	time_left = maxf(time_left - delta, 0.0)
 	var now := ceili(time_left)
@@ -134,7 +202,7 @@ func _update_hints() -> void:
 	if _has_blasted or not _has_moved or _hint == &"shockwave":
 		return
 	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
-		if enemy.position.distance_to(player.position) < SHOCKWAVE_HINT_DISTANCE:
+		if enemy != boss and enemy.position.distance_to(player.position) < SHOCKWAVE_HINT_DISTANCE:
 			_set_hint(&"shockwave")
 			return
 
@@ -162,6 +230,7 @@ func _on_bolt_collected(bolt: Bolt) -> void:
 	_set_streak(streak + 1)
 	_streak_timer = STREAK_WINDOW
 	bolts += 1
+	scrap += GOLD_SCRAP if bolt.golden else 1
 	var points := GOLD_POINTS if bolt.golden else BOLT_POINTS * mini(streak, STREAK_MAX_MULTIPLIER)
 	_add_score(points)
 	bolts_changed.emit(bolts)
@@ -177,7 +246,9 @@ func _on_bolt_collected(bolt: Bolt) -> void:
 
 	if _attract:
 		return
-	if bolts >= BOLT_TARGET and not hatch.is_open:
+	if stage.endless and bolts % PERK_EVERY == 0:
+		perk_ready.emit.call_deferred()
+	if bolts >= bolt_target and not hatch.is_open and not stage.boss and not stage.endless:
 		_open_hatch()
 	elif streak % STREAK_BONUS_EVERY == 0 and not hatch.is_open:
 		# Pickups arrive from a physics callback, where adding new areas is not allowed.
@@ -201,8 +272,17 @@ func _on_shockwave_fired(at: Vector2) -> void:
 	_has_blasted = true
 	if _hint == &"shockwave":
 		_set_hint(&"")
+	_release_wave(at)
+	if player.aftershock:
+		await get_tree().create_timer(AFTERSHOCK_DELAY, false).timeout
+		if running:
+			_release_wave(player.position)
+
+
+func _release_wave(at: Vector2) -> void:
 	var wave: Shockwave = SHOCKWAVE_SCENE.instantiate()
 	wave.position = at
+	wave.radius = player.wave_radius
 	wave.enemy_struck.connect(_on_enemy_struck)
 	_effects.add_child(wave)
 	Fx.flash(_effects, at, Fx.CYAN, 2.6, 0.22)
@@ -242,6 +322,23 @@ func _on_enemy_announced(at: Vector2) -> void:
 func _on_enemy_spawned(enemy: EnemyBase) -> void:
 	enemy.crushed.connect(_on_enemy_crushed)
 	enemy.bonked.connect(_on_enemy_bonked)
+	enemy.melted.connect(_on_enemy_melted)
+	if enemy is BoltBandit:
+		var bandit := enemy as BoltBandit
+		bandit.stole.connect(_on_bolt_stolen)
+		bandit.dropped.connect(func(at: Vector2) -> void: spawner.drop_gold.call_deferred(at))
+	elif enemy is NutSpitter:
+		(enemy as NutSpitter).spat.connect(_on_nut_spat)
+	elif enemy is FuseBomber:
+		(enemy as FuseBomber).exploded.connect(explode)
+	if stage.dark:
+		var eyes := Sprite2D.new()
+		eyes.texture = Fx.GLOW
+		eyes.material = Fx.additive()
+		eyes.modulate = Color(Fx.RED, 0.75)
+		eyes.scale = Vector2(0.3, 0.2)
+		eyes.position = Vector2(0, -18)
+		enemy.add_child(eyes)
 	Fx.burst(_effects, enemy.position, Fx.DUST, 8, 150.0, Fx.PUFF, 0.7)
 	_play("enemy_spawn")
 
@@ -256,9 +353,143 @@ func _on_enemy_crushed(enemy: EnemyBase) -> void:
 	_play("enemy_crush")
 	if _attract:
 		return
-	_add_score(enemy.crush_score)
-	Fx.floating_text(_effects, enemy.position + Vector2(0, -30), "CRUNCH! +%d" % enemy.crush_score, Color("ffb0b8"), 24)
+	_crush_combo = _crush_combo + 1 if _clock - _last_crush < CRUSH_COMBO_SECONDS else 1
+	_last_crush = _clock
+	var points := enemy.crush_score + (_crush_combo - 1) * CRUSH_COMBO_BONUS
+	_add_score(points)
+	var words := "CRUNCH!" if _crush_combo == 1 else "CRUNCH x%d!" % _crush_combo
+	Fx.floating_text(_effects, enemy.position + Vector2(0, -30), "%s +%d" % [words, points], Color("ffb0b8") if _crush_combo == 1 else Fx.GOLD, 24 + mini(_crush_combo - 1, 5) * 4)
 	_camera.shake(0.3)
+
+
+## Blows up everything near this point, friend or foe.
+func explode(at: Vector2) -> void:
+	Fx.explosion(_effects, at, EXPLOSION_RADIUS)
+	_play("explosion")
+	if not _attract:
+		_camera.shake(0.7)
+		_camera.punch(0.03)
+	if not running:
+		return
+	for enemy: EnemyBase in get_tree().get_nodes_in_group("enemies"):
+		if enemy.state == EnemyBase.State.DEAD:
+			continue
+		var distance := enemy.global_position.distance_to(at) - enemy.body_radius
+		if distance < EXPLOSION_RADIUS * EXPLOSION_CORE:
+			enemy.caught_in_explosion(at)
+		elif distance < EXPLOSION_RADIUS * 1.3:
+			enemy.blast(at, 0.9)
+	for barrel: ExplosiveBarrel in get_tree().get_nodes_in_group("explosives"):
+		if barrel.global_position.distance_to(at) < EXPLOSION_RADIUS * 1.15:
+			barrel.ignite(ExplosiveBarrel.CHAIN_FUSE)
+	if player.global_position.distance_to(at) < EXPLOSION_RADIUS * EXPLOSION_CORE:
+		player.take_hit(at)
+
+
+func _bring_in_boss() -> void:
+	boss = spawner.spawn_boss()
+	boss_arrived.emit(boss)
+	boss.health_changed.connect(_on_boss_hurt)
+	if boss is BaronGrab:
+		(boss as BaronGrab).landed.connect(_on_baron_landed)
+	boss.roared.connect(_play.bind("boss_roar"))
+	boss.shrugged_off.connect(func(at: Vector2) -> void:
+		_play("enemy_hit", 0.5)
+		if not _attract:
+			Fx.floating_text(_effects, at + Vector2(0, -90), "CLANG!", Color("cfc6dd"), 28))
+	boss.rammed.connect(func(at: Vector2) -> void:
+		_play("enemy_crush", 0.6)
+		Fx.debris(_effects, at)
+		if not _attract:
+			_camera.shake(0.8)
+			Fx.floating_text(_effects, boss.position + Vector2(0, -90), boss.weak_text, Fx.CYAN, 32))
+
+
+func _on_boss_hurt(health: int) -> void:
+	boss_health_changed.emit(health)
+	_play("enemy_crush", 0.8)
+	Fx.burst(_effects, boss.position, Fx.GOLD, 16, 380.0, Fx.NUT, 0.5, 0.7)
+	if _attract:
+		return
+	_add_score(300)
+	_camera.shake(0.6)
+	_hitstop(0.1)
+	if health > 0:
+		return
+	for delay: float in [0.0, 0.18, 0.4]:
+		var at := boss.position + Vector2.RIGHT.rotated(randf() * TAU) * 40.0
+		get_tree().create_timer(delay, false).timeout.connect(func() -> void:
+			Fx.explosion(_effects, at, EXPLOSION_RADIUS)
+			_play("explosion", randf_range(0.8, 1.1)))
+	for enemy: EnemyBase in get_tree().get_nodes_in_group("enemies"):
+		if enemy != boss:
+			enemy.caught_in_explosion.call_deferred(enemy.position)
+	_open_hatch.call_deferred()
+
+
+## The floor shakes: minions underneath are flattened and barrels are lit.
+func _on_baron_landed(at: Vector2) -> void:
+	_play("enemy_crush", 0.5)
+	Fx.burst(_effects, at + Vector2(0, 20), Fx.DUST, 22, 420.0, Fx.PUFF, 1.1, 0.6)
+	_camera.shake(0.75)
+	for enemy: EnemyBase in get_tree().get_nodes_in_group("enemies"):
+		if enemy != boss and enemy.position.distance_to(at) < BaronGrab.IMPACT_RADIUS:
+			enemy.caught_in_explosion(at)
+	for obstacle in arena.obstacles():
+		if obstacle.position.distance_to(at) < BaronGrab.IMPACT_RADIUS + obstacle.avoid_radius:
+			obstacle.wobble()
+
+
+func _on_nut_spat(from: Vector2, direction: Vector2) -> void:
+	var shot := NutShot.new()
+	shot.position = from
+	shot.velocity = direction * NutShot.SPEED
+	shot.target = player
+	shot.obstacles = arena.obstacles()
+	_entities.add_child(shot)
+	_play("spit")
+
+
+func _on_enemy_melted(at: Vector2) -> void:
+	_play("sizzle")
+	Fx.burst(_effects, at, Color("ff8a1f"), 16, 260.0, Fx.PUFF, 0.9, 0.7)
+	Fx.flash(_effects, at, Color("ffb04a"), 2.4, 0.4)
+
+
+func _on_warped(from: Vector2, to: Vector2) -> void:
+	_play("warp")
+	for at: Vector2 in [from, to]:
+		Fx.flash(_effects, at, Color("d6a8ff"), 2.2, 0.3)
+		Fx.burst(_effects, at, Color("d6a8ff"), 12, 260.0)
+
+
+func _on_dashed(from: Vector2, direction: Vector2) -> void:
+	_play("dash")
+	Fx.burst(_effects, from + Vector2(0, 12), Fx.DUST, 9, 190.0, Fx.PUFF, 0.8, 0.45)
+	for i in 4:
+		Fx.flash(_effects, from + direction * i * 38.0, Fx.CYAN, 0.9, 0.16 + i * 0.05)
+
+
+func _on_bolt_stolen(at: Vector2) -> void:
+	_play("steal")
+	if not _attract:
+		Fx.floating_text(_effects, at + Vector2(0, -40), "YOINK!", Color("c9a6ff"), 26)
+
+
+func _on_power_up_taken(power_up: PowerUp) -> void:
+	player.power_up(power_up.kind)
+	_play("power_up")
+	var color := PowerUp.COLORS[power_up.kind]
+	Fx.burst(_effects, power_up.position, color, 18, 320.0)
+	Fx.flash(_effects, power_up.position, color, 2.4, 0.3)
+	Fx.floating_text(_effects, power_up.position + Vector2(0, -50), PowerUp.NAMES[power_up.kind], color, 34)
+
+
+func _on_shield_broken() -> void:
+	_play("wave_ready", 0.5)
+	_play("enemy_hit", 1.4)
+	Fx.burst(_effects, player.position, Fx.GREEN, 20, 360.0)
+	_camera.shake(0.35)
 
 
 func _on_player_hurt() -> void:
@@ -324,7 +555,13 @@ func _stop_run() -> void:
 
 
 func _finish(victory: bool, reason: String) -> void:
-	finished.emit({"victory": victory, "reason": reason, "time": time_used(), "score": score, "bolts": bolts})
+	finished.emit({"victory": victory, "reason": reason, "time": time_used(), "score": score, "bolts": bolts,
+			"stage": stage.index, "scrap": scrap, "stars": _count_stars() if victory else 0})
+
+
+## One for escaping, one for staying in good shape, one for being quick.
+func _count_stars() -> int:
+	return 1 + int(player.health >= STAR_HEALTH) + int(time_used() <= stage.par_time)
 
 
 func _freeze_enemies(mood: EnemyVisual.Mood) -> void:

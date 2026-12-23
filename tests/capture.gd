@@ -1,6 +1,6 @@
 extends Node
 ## Dev tool: plays the real game with the bot and saves screenshots.
-## Usage: godot --path . res://tests/capture.tscn -- <output folder> [win|lose|menu]
+## Usage: godot --path . res://tests/capture.tscn -- <output folder> [win|lose|menu|stages [first level]]
 
 const MAIN := preload("res://scenes/main/main.tscn")
 
@@ -28,6 +28,58 @@ func _ready() -> void:
 			_main.pause_game()
 			await _wait(0.5)
 			await _shot("pause")
+		"stages":
+			for i in SaveData.stars.size():
+				SaveData.stars[i] = [3, 2, 3, 1, 1, 2, 1, 0, 0, 0, 0][i]
+				SaveData.scores[i] = [6980, 8210, 10420, 7010, 8430, 12440, 7300, 0, 0, 0, 9100][i]
+			_main.show_levels()
+			await _wait(0.5)
+			await _shot("levels")
+			SaveData.scrap = 210
+			SaveData.upgrades = {"magnet": 2, "ram": 1}
+			SaveData.paints = ["sunny", "sky"]
+			SaveData.paint = "sky"
+			_main.hide_levels()
+			_main.show_workshop()
+			await _wait(0.5)
+			await _shot("workshop")
+			_main.hide_workshop()
+			var only := OS.get_cmdline_user_args()
+			for i in range(int(only[2]) if only.size() > 2 else 0, Stage.all().size()):
+				_main.stage = i
+				await _play_as_bot()
+				await _wait(0.4)
+				await _shot("stage%d_intro" % i)
+				await _wait(9.0)
+				_main.level.spawner.spawn_power_up(i % 5, _main.level.player.position + Vector2(90, 30))
+				await _shot("stage%d_a" % i)
+				if i == 2:
+					_main.level.explode(Vector2(860, 235))
+					await _wait(0.12)
+					await _shot("stage2_boom")
+				if i == 5:
+					while _main.level.boss.act != KingCrusher.Act.AIM:
+						await get_tree().process_frame
+					await _wait(0.3)
+					await _shot("stage5_aim")
+				if i == 9:
+					while (_main.level.boss as BaronGrab).act != BaronGrab.Act.LOCK:
+						await get_tree().process_frame
+					await _wait(0.3)
+					await _shot("stage9_lock")
+					while (_main.level.boss as BaronGrab).act != BaronGrab.Act.STUCK:
+						await get_tree().process_frame
+					await _wait(0.4)
+					await _shot("stage9_stuck")
+				await _wait(4.0)
+				await _shot("stage%d_b" % i)
+			_main._on_perk_ready()
+			await _wait(0.4)
+			await _shot("perks")
+			_main._on_perk_chosen("shield")
+			_main._on_level_finished({"victory": true, "reason": "escaped", "time": 58.2, "score": 8450, "bolts": 25, "stage": 1, "stars": 2, "scrap": 31})
+			await _wait(2.5)
+			await _shot("results")
 		"win":
 			await _play_as_bot()
 			for i in 6:

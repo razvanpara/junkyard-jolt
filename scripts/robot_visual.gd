@@ -31,8 +31,19 @@ var _broken := false
 @onready var _material: ShaderMaterial = _rig.material
 
 
+func _ready() -> void:
+	SaveData.paint_changed.connect(_apply_paint)
+	_apply_paint()
+
+
+func _apply_paint() -> void:
+	_material.set_shader_parameter("hue", Workshop.paint(SaveData.paint).hue)
+
+
 func _process(delta: float) -> void:
 	_time += delta
+	if SaveData.paint == "disco":
+		_material.set_shader_parameter("hue", fmod(_time * 0.35, 1.0) + 0.001)
 	_squash.step(delta)
 	if _broken:
 		return

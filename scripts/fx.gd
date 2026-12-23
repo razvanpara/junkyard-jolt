@@ -56,6 +56,15 @@ static func confetti(parent: Node, at: Vector2, amount := 26) -> void:
 		burst(parent, at, color, ceili(amount / 5.0), 420.0, CONFETTI, 1.3, 1.1)
 
 
+static func explosion(parent: Node, at: Vector2, radius: float) -> void:
+	flash(parent, at, Color("ffb04a"), radius / 26.0, 0.4)
+	flash(parent, at, Color.WHITE, radius / 45.0, 0.16)
+	burst(parent, at, Color("ff8a3c"), 22, radius * 4.2, PUFF, 1.5, 0.55)
+	burst(parent, at, Color("5b4a66"), 14, radius * 2.4, PUFF, 1.8, 0.95)
+	burst(parent, at, GOLD, 16, radius * 5.0, SPARK, 0.9, 0.5)
+	burst(parent, at, Color.WHITE, 6, radius * 3.5, NUT, 0.45, 0.8)
+
+
 static func dust(parent: Node, at: Vector2) -> void:
 	burst(parent, at, Color(DUST, 0.7), 3, 60.0, PUFF, 0.38, 0.4)
 
@@ -100,6 +109,8 @@ static func floating_text(parent: Node, at: Vector2, text: String, color: Color,
 static func additive() -> CanvasItemMaterial:
 	var material := CanvasItemMaterial.new()
 	material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	# Glows stay bright in dark levels.
+	material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	return material
 
 

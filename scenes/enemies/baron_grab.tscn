@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/baron_grab.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/sprites/particles/shadow.svg" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/gremlin_visual.tscn" id="3"]
+[ext_resource type="Script" path="res://scripts/enemy_extra.gd" id="9"]
+
+[sub_resource type="CircleShape2D" id="c"]
+radius = 42.0
+
+[node name="BaronGrab" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 1
+motion_mode = 1
+script = ExtResource("1")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+position = Vector2(0, 42)
+modulate = Color(1, 1, 1, 0.3)
+scale = Vector2(2.2, 1.5)
+texture = ExtResource("2")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+shape = SubResource("c")
+
+[node name="Visual" parent="." instance=ExtResource("3")]
+position = Vector2(0, -34)
+rig_scale = 0.62
+
+[node name="Rig" parent="Visual" index="0"]
+modulate = Color(0.72, 0.7, 1, 1)
+
+[node name="Extra" type="Node2D" parent="Visual/Rig/Head" index="99"]
+script = ExtResource("9")
+kind = "hat"
+
+[node name="Magnet" type="Node2D" parent="Visual"]
+position = Vector2(0, 38)
+script = ExtResource("9")
+kind = "magnet"
+show_behind_parent = true
+
+[editable path="Visual"]

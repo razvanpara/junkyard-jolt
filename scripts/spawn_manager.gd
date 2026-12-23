@@ -5,9 +5,20 @@ extends Node
 signal enemy_spawned(enemy: EnemyBase)
 signal bolt_spawned(bolt: Bolt)
 signal enemy_announced(at: Vector2)
+signal power_up_spawned(power_up: PowerUp)
 
 const GREMLIN_SCENE := preload("res://scenes/enemies/scrap_gremlin.tscn")
 const CAN_SCENE := preload("res://scenes/enemies/speedy_can.tscn")
+const SPECIAL_SCENES := {
+	"bandit": preload("res://scenes/enemies/bolt_bandit.tscn"),
+	"bomber": preload("res://scenes/enemies/fuse_bomber.tscn"),
+	"spitter": preload("res://scenes/enemies/nut_spitter.tscn"),
+}
+const SPECIAL_CHANCE := 0.45
+const BOSS_SCENES := {
+	"king": preload("res://scenes/enemies/king_crusher.tscn"),
+	"baron": preload("res://scenes/enemies/baron_grab.tscn"),
+}
 const BOLT_SCENE := preload("res://scenes/collectibles/bolt.tscn")
 
 ## Difficulty keyframes, interpolated in between:
@@ -34,12 +45,19 @@ const BOLT_TRAIL_CHANCE := 0.4
 const BOLT_TRAIL_SPACING := 74.0
 const BOLT_PLAYER_DISTANCE := 170.0
 const BOLT_SPACING := 130.0
+const BOLT_DROP_INSET := 24.0
+
+const POWER_UP_FIRST := 14.0
+const POWER_UP_INTERVAL := Vector2(15.0, 22.0)
+## In the endless mode enemies keep getting faster after the curve ends, by this much a minute.
+const ENDLESS_SPEEDUP := 0.12
 
 const ATTRACT_MAX_ENEMIES := 4
 const ATTRACT_CAN_SHARE := 0.3
 
 var elapsed := 0.0
 var attract_mode := false
+var stage: Stage = Stage.at(0)
 
 var _arena: Arena
 var _player: Player
@@ -49,6 +67,8 @@ var _enemy_timer := FIRST_ENEMY_DELAY
 var _bolt_timer := BOLT_WAVE_INTERVAL
 var _bolts_enabled := true
 var _announced := 0
+var _power_timer := POWER_UP_FIRST
+var _last_power := -1
 
 
 static func difficulty_at(time: float) -> Dictionary:
@@ -96,6 +116,22 @@ func spawn_bonus_bolt() -> void:
 	_spawn_bolt(best, true)
 
 
+func spawn_boss() -> Boss:
+	var boss: Boss = BOSS_SCENES[stage.boss].instantiate()
+	boss.position = Vector2(1130, 372)
+	boss.setup(_player, _arena.obstacles(), 1.0)
+	_entities.add_child(boss)
+	enemy_spawned.emit(boss)
+	return boss
+
+
+## Loot shaken out of a bandit.
+func drop_gold(at: Vector2) -> void:
+	var area := Arena.WALKABLE.grow(-BOLT_DROP_INSET)
+	at = at.clamp(area.position, area.end)
+	_spawn_bolt(_free_bolt_point() if _arena.hazards.near_lava(at, BOLT_DROP_INSET) else at, true)
+
+
 func _ready() -> void:
 	set_physics_process(false)
 
@@ -105,20 +141,39 @@ func _physics_process(delta: float) -> void:
 	_tick_enemies(delta)
 	if _bolts_enabled:
 		_tick_bolts(delta)
+	if not attract_mode:
+		_tick_power_ups(delta)
 
 
 func _tick_enemies(delta: float) -> void:
 	_enemy_timer -= delta
 	if _enemy_timer > 0.0:
 		return
-	var difficulty := difficulty_at(elapsed)
-	var limit: int = ATTRACT_MAX_ENEMIES if attract_mode else difficulty.max_alive
+	var difficulty := difficulty_at(elapsed + stage.head_start)
+	var limit: int = ATTRACT_MAX_ENEMIES if attract_mode else mini(difficulty.max_alive, stage.enemy_cap)
+	if stage.endless:
+		difficulty.speed_bonus += maxf(elapsed - 90.0, 0.0) / 60.0 * ENDLESS_SPEEDUP
 	if get_tree().get_node_count_in_group("enemies") + _announced >= limit:
 		_enemy_timer = 0.25
 		return
 	_enemy_timer = difficulty.interval
 	var can_share: float = ATTRACT_CAN_SHARE if attract_mode else difficulty.can_share
-	_announce_enemy(CAN_SCENE if _needs_can(can_share) else GREMLIN_SCENE, difficulty.speed_bonus)
+	var special := _pick_special()
+	if special:
+		_announce_enemy(special, difficulty.speed_bonus)
+	else:
+		_announce_enemy(CAN_SCENE if _needs_can(can_share) else GREMLIN_SCENE, difficulty.speed_bonus)
+
+
+func _pick_special() -> PackedScene:
+	for entry: Array in stage.specials:
+		if elapsed < entry[1] or randf() > SPECIAL_CHANCE:
+			continue
+		var alive := get_tree().get_nodes_in_group("enemies").filter(func(enemy: Node) -> bool:
+			return enemy.scene_file_path == (SPECIAL_SCENES[entry[0]] as PackedScene).resource_path).size()
+		if alive < entry[2]:
+			return SPECIAL_SCENES[entry[0]]
+	return null
 
 
 ## Steers the living crowd toward the wanted mix, so cans reliably show up on cue.
@@ -144,6 +199,30 @@ func _announce_enemy(scene: PackedScene, speed_bonus: float) -> void:
 	enemy.setup(_player, _arena.obstacles(), speed_bonus)
 	_entities.add_child(enemy)
 	enemy_spawned.emit(enemy)
+
+
+func _tick_power_ups(delta: float) -> void:
+	_power_timer -= delta
+	if _power_timer > 0.0:
+		return
+	_power_timer = randf_range(POWER_UP_INTERVAL.x, POWER_UP_INTERVAL.y)
+	if get_tree().get_node_count_in_group("power_ups") > 0:
+		return
+	var kinds := [PowerUp.Kind.OVERDRIVE, PowerUp.Kind.SHIELD, PowerUp.Kind.TURBO, PowerUp.Kind.FREEZE]
+	if _player.health < Player.MAX_HEALTH:
+		kinds.append(PowerUp.Kind.REPAIR)
+	kinds.erase(_last_power)
+	_last_power = kinds.pick_random()
+	spawn_power_up(_last_power, _free_bolt_point())
+
+
+func spawn_power_up(kind: PowerUp.Kind, at: Vector2) -> void:
+	var power_up := PowerUp.new()
+	power_up.kind = kind
+	power_up.position = at
+	power_up.target = _player
+	_entities.add_child(power_up)
+	power_up_spawned.emit(power_up)
 
 
 func _tick_bolts(delta: float) -> void:

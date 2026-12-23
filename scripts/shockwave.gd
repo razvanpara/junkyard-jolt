@@ -71,6 +71,9 @@ func _update_front() -> void:
 			_struck[enemy] = true
 			enemy.blast(global_position, lerpf(FORCE_NEAR, FORCE_FAR, distance / radius))
 			enemy_struck.emit(enemy)
+	for shot: NutShot in get_tree().get_nodes_in_group("shots"):
+		if shot.global_position.distance_to(global_position) <= front + 12.0:
+			shot.send_back(global_position)
 	for bolt: Bolt in get_tree().get_nodes_in_group("bolts"):
 		if bolt.global_position.distance_to(global_position) <= front:
 			bolt.magnetize()
