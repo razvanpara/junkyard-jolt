@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/circle_wipe.gdshader" id="1"]
+[ext_resource type="Script" path="res://scripts/game_manager.gd" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/ui/results_screen.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="6"]
+
+[sub_resource type="ShaderMaterial" id="wipe"]
+shader = ExtResource("1")
+shader_parameter/openness = 1.0
+
+[node name="Main" type="Node"]
+process_mode = 3
+script = ExtResource("2")
+
+[node name="World" type="Node" parent="."]
+process_mode = 1
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Hud" parent="UI" instance=ExtResource("3")]
+
+[node name="MainMenu" parent="UI" instance=ExtResource("4")]
+
+[node name="ResultsScreen" parent="UI" instance=ExtResource("5")]
+
+[node name="PauseMenu" parent="UI" instance=ExtResource("6")]
+
+[node name="Wipe" type="ColorRect" parent="UI"]
+material = SubResource("wipe")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.169, 0.129, 0.212, 1)

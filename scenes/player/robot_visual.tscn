@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/flash.gdshader" id="1"]
+[ext_resource type="Script" path="res://scripts/robot_visual.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/robot/track_back1.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/magnet.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/particles/glow.svg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/robot/body.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/robot/track_front1.png" id="7"]
+
+[sub_resource type="ShaderMaterial" id="flash"]
+resource_local_to_scene = true
+shader = ExtResource("1")
+shader_parameter/flash_color = Color(1, 1, 1, 1)
+shader_parameter/amount = 0.0
+
+[sub_resource type="CanvasItemMaterial" id="add"]
+blend_mode = 1
+
+[node name="RobotVisual" type="Node2D"]
+script = ExtResource("2")
+
+[node name="Rig" type="Node2D" parent="."]
+material = SubResource("flash")
+scale = Vector2(0.5, 0.5)
+
+[node name="TrackBack" type="Sprite2D" parent="Rig"]
+position = Vector2(30, 38)
+texture = ExtResource("3")
+use_parent_material = true
+
+[node name="Magnet" type="Node2D" parent="Rig"]
+position = Vector2(-6, -80)
+use_parent_material = true
+
+[node name="Sprite" type="Sprite2D" parent="Rig/Magnet"]
+texture = ExtResource("4")
+scale = Vector2(0.82, 0.82)
+use_parent_material = true
+
+[node name="Glow" type="Sprite2D" parent="Rig/Magnet"]
+position = Vector2(0, -34)
+scale = Vector2(0.62, 0.4)
+modulate = Color(0.44, 0.91, 1, 0.6)
+material = SubResource("add")
+texture = ExtResource("5")
+
+[node name="Body" type="Sprite2D" parent="Rig"]
+texture = ExtResource("6")
+use_parent_material = true
+
+[node name="TrackFront" type="Sprite2D" parent="Rig"]
+position = Vector2(-23, 38)
+texture = ExtResource("7")
+use_parent_material = true

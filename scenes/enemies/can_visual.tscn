@@ -1,0 +1,105 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/flash.gdshader" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy_visual.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/can/leg.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/can/can_body.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/can/can_lid.svg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/can/mouth.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/can/eye.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/eye_dead.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/sprites/particles/dizzy_star.svg" id="9"]
+
+[sub_resource type="ShaderMaterial" id="flash"]
+resource_local_to_scene = true
+shader = ExtResource("1")
+shader_parameter/flash_color = Color(1, 1, 1, 1)
+shader_parameter/amount = 0.0
+
+[node name="CanVisual" type="Node2D"]
+script = ExtResource("2")
+stride_length = 19.0
+leg_swing = 0.9
+hop_height = 11.0
+rig_scale = 0.4
+
+[node name="Rig" type="Node2D" parent="."]
+material = SubResource("flash")
+scale = Vector2(0.4, 0.4)
+
+[node name="LegL" type="Sprite2D" parent="Rig"]
+position = Vector2(-22, 56)
+offset = Vector2(3, 20)
+scale = Vector2(1.1, 1.1)
+texture = ExtResource("3")
+use_parent_material = true
+
+[node name="LegR" type="Sprite2D" parent="Rig"]
+position = Vector2(22, 56)
+offset = Vector2(3, 20)
+scale = Vector2(1.1, 1.1)
+texture = ExtResource("3")
+use_parent_material = true
+
+[node name="Head" type="Node2D" parent="Rig"]
+use_parent_material = true
+
+[node name="Body" type="Sprite2D" parent="Rig/Head"]
+texture = ExtResource("4")
+use_parent_material = true
+
+[node name="Lid" type="Sprite2D" parent="Rig/Head"]
+position = Vector2(42, -42)
+rotation = -0.2
+offset = Vector2(-42, -14)
+texture = ExtResource("5")
+use_parent_material = true
+
+[node name="Mouth" type="Sprite2D" parent="Rig/Head"]
+position = Vector2(0, 36)
+texture = ExtResource("6")
+use_parent_material = true
+
+[node name="Eyes" type="Node2D" parent="Rig/Head"]
+use_parent_material = true
+
+[node name="EyeL" type="Sprite2D" parent="Rig/Head/Eyes"]
+position = Vector2(-20, 0)
+texture = ExtResource("7")
+use_parent_material = true
+
+[node name="EyeR" type="Sprite2D" parent="Rig/Head/Eyes"]
+position = Vector2(20, 0)
+texture = ExtResource("7")
+scale = Vector2(1.18, 1.18)
+use_parent_material = true
+
+[node name="DeadEyes" type="Node2D" parent="Rig/Head"]
+visible = false
+use_parent_material = true
+
+[node name="DeadL" type="Sprite2D" parent="Rig/Head/DeadEyes"]
+position = Vector2(-20, 0)
+texture = ExtResource("8")
+use_parent_material = true
+
+[node name="DeadR" type="Sprite2D" parent="Rig/Head/DeadEyes"]
+position = Vector2(20, 0)
+texture = ExtResource("8")
+use_parent_material = true
+
+[node name="Stars" type="Node2D" parent="."]
+visible = false
+position = Vector2(0, -42)
+
+[node name="Star1" type="Sprite2D" parent="Stars"]
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("9")
+
+[node name="Star2" type="Sprite2D" parent="Stars"]
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("9")
+
+[node name="Star3" type="Sprite2D" parent="Stars"]
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("9")

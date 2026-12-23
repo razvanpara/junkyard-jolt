@@ -1,0 +1,59 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/level.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/environment/junkyard_arena.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/environment/exit_hatch.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/arrow.svg" id="5"]
+[ext_resource type="Script" path="res://scripts/spawn_manager.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/screen_shake.gd" id="7"]
+
+
+[node name="Level" type="Node2D"]
+process_mode = 1
+script = ExtResource("1")
+
+[node name="Arena" parent="." instance=ExtResource("2")]
+
+[node name="Hatch" parent="." instance=ExtResource("3")]
+position = Vector2(1146, 318)
+
+[node name="Bolts" type="Node2D" parent="."]
+
+[node name="Entities" type="Node2D" parent="."]
+y_sort_enabled = true
+
+[node name="Player" parent="Entities" instance=ExtResource("4")]
+position = Vector2(640, 370)
+
+[node name="Effects" type="Node2D" parent="."]
+
+[node name="HatchArrow" type="Node2D" parent="."]
+visible = false
+z_index = 10
+
+[node name="Sprite" type="Sprite2D" parent="HatchArrow"]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("5")
+
+[node name="SpawnMarker" type="Node2D" parent="."]
+visible = false
+
+[node name="Mark" type="Label" parent="SpawnMarker"]
+offset_left = -20.0
+offset_top = -34.0
+offset_right = 20.0
+offset_bottom = 26.0
+theme_override_colors/font_color = Color(1, 0.3, 0.36, 1)
+theme_override_constants/outline_size = 14
+theme_override_font_sizes/font_size = 52
+text = "!"
+horizontal_alignment = 1
+
+[node name="SpawnManager" type="Node" parent="."]
+script = ExtResource("6")
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(640, 360)
+ignore_rotation = false
+script = ExtResource("7")

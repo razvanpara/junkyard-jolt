@@ -1,0 +1,361 @@
+class_name Level
+extends Node2D
+## One run of the game: rules, score, timer and the feedback tied to events.
+## A fresh Level is created for every attempt, so restarting can't leave stale state.
+
+signal bolts_changed(count: int)
+signal score_changed(score: int)
+signal streak_changed(streak: int)
+signal health_changed(health: int)
+signal hatch_opened
+signal hint_changed(hint: StringName)
+signal finished(result: Dictionary)
+
+const BOLT_TARGET := 25
+const TIME_LIMIT := 120.0
+const FINAL_COUNTDOWN := 15
+const BOLT_POINTS := 100
+const GOLD_POINTS := 300
+const STREAK_WINDOW := 2.6
+const STREAK_MAX_MULTIPLIER := 5
+## Every this many bolts in one streak, a golden bolt drops.
+const STREAK_BONUS_EVERY := 4
+const TIME_BONUS_PER_SECOND := 20
+const HEALTH_BONUS := 250
+const INTRO_SECONDS := 0.55
+const SHOCKWAVE_HINT_DISTANCE := 190.0
+
+const SHOCKWAVE_SCENE := preload("res://scenes/effects/shockwave.tscn")
+
+var score := 0
+var bolts := 0
+var streak := 0
+var time_left := TIME_LIMIT
+var running := false
+
+var _attract := false
+var _streak_timer := 0.0
+var _hitstop_id := 0
+var _hint := &""
+var _has_moved := false
+var _has_blasted := false
+
+@onready var arena: Arena = $Arena
+@onready var player: Player = $Entities/Player
+@onready var hatch: ExitHatch = $Hatch
+@onready var spawner: SpawnManager = $SpawnManager
+@onready var _bolts: Node2D = $Bolts
+@onready var _entities: Node2D = $Entities
+@onready var _effects: Node2D = $Effects
+@onready var _camera: ScreenShake = $Camera
+@onready var _hatch_arrow: Node2D = $HatchArrow
+
+
+func _ready() -> void:
+	_hatch_arrow.visible = false
+	player.shockwave_fired.connect(_on_shockwave_fired)
+	player.shockwave_recharged.connect(_on_shockwave_recharged)
+	player.health_changed.connect(health_changed.emit)
+	player.hurt.connect(_on_player_hurt)
+	player.died.connect(_lose.bind("wrecked"))
+	hatch.entered.connect(_win)
+	spawner.bolt_spawned.connect(func(bolt: Bolt) -> void: bolt.collected.connect(_on_bolt_collected))
+	spawner.enemy_spawned.connect(_on_enemy_spawned)
+	spawner.enemy_announced.connect(_on_enemy_announced)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+## In attract mode a bot plays forever behind the main menu.
+func start(attract := false) -> void:
+	_attract = attract
+	spawner.attract_mode = attract
+	if attract:
+		player.autopilot = Autopilot.new()
+		player.invincible = true
+	await _drop_in_player()
+	player.controllable = true
+	running = true
+	spawner.begin(arena, player, _entities, _bolts)
+	if not attract:
+		_set_hint(&"move")
+
+
+func time_used() -> float:
+	return TIME_LIMIT - time_left
+
+
+func streak_fraction() -> float:
+	return _streak_timer / STREAK_WINDOW
+
+
+func _physics_process(delta: float) -> void:
+	if not running:
+		return
+	if _streak_timer > 0.0:
+		_streak_timer -= delta
+		if _streak_timer <= 0.0:
+			_set_streak(0)
+	if _attract:
+		return
+	_tick_clock(delta)
+	_update_hints()
+
+
+func _process(_delta: float) -> void:
+	if not _hatch_arrow.visible:
+		return
+	var offset := hatch.position - player.position
+	_hatch_arrow.position = player.position + Vector2(0, -10) + offset.normalized() * (66.0 + sin(Time.get_ticks_msec() * 0.01) * 6.0)
+	_hatch_arrow.rotation = offset.angle()
+	_hatch_arrow.modulate.a = clampf((offset.length() - 110.0) / 60.0, 0.0, 1.0)
+
+
+func _tick_clock(delta: float) -> void:
+	var before := ceili(time_left)
+	time_left = maxf(time_left - delta, 0.0)
+	var now := ceili(time_left)
+	if now != before and now <= FINAL_COUNTDOWN and now > 0:
+		Audio.play("time_tick", 1.0 if now % 2 == 0 else 1.25)
+		if now == FINAL_COUNTDOWN:
+			Audio.set_music_urgency(1.12)
+	if time_left == 0.0:
+		player.controllable = false
+		_lose("time")
+
+
+## Key prompts appear only until the player has used the control once.
+func _update_hints() -> void:
+	if not _has_moved and player.velocity.length() > 150.0:
+		_has_moved = true
+		_set_hint(&"")
+	if _has_blasted or not _has_moved or _hint == &"shockwave":
+		return
+	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
+		if enemy.position.distance_to(player.position) < SHOCKWAVE_HINT_DISTANCE:
+			_set_hint(&"shockwave")
+			return
+
+
+func _set_hint(hint: StringName) -> void:
+	_hint = hint
+	hint_changed.emit(hint)
+
+
+func _drop_in_player() -> void:
+	var visual := player.visual
+	var landing := visual.position
+	visual.position = landing + Vector2.UP * 460.0
+	var tween := create_tween()
+	tween.tween_property(visual, "position", landing, INTRO_SECONDS).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	await tween.finished
+	visual.squash(9.0)
+	Fx.burst(_effects, player.position + Vector2(0, 14), Fx.DUST, 12, 200.0, Fx.PUFF, 0.7)
+	if not _attract:
+		_camera.shake(0.45)
+		_play("enemy_crush", 0.8)
+
+
+func _on_bolt_collected(bolt: Bolt) -> void:
+	_set_streak(streak + 1)
+	_streak_timer = STREAK_WINDOW
+	bolts += 1
+	var points := GOLD_POINTS if bolt.golden else BOLT_POINTS * mini(streak, STREAK_MAX_MULTIPLIER)
+	_add_score(points)
+	bolts_changed.emit(bolts)
+
+	var color := Fx.GOLD if bolt.golden else Fx.CYAN
+	Fx.burst(_effects, bolt.position, color, 9 + mini(streak, 6) * 2, 260.0)
+	Fx.flash(_effects, bolt.position, color, 1.1)
+	if not _attract:
+		Fx.floating_text(_effects, bolt.position + Vector2(0, -34), "+%d" % points, Fx.GOLD if streak > 1 else Color.WHITE, 24 + mini(streak, 6) * 2)
+	player.visual.squash(-3.2)
+	# Each bolt in a streak rings a semitone or two higher.
+	_play("bolt_collect", pow(2.0, mini(streak - 1, 8) * 1.5 / 12.0))
+
+	if _attract:
+		return
+	if bolts >= BOLT_TARGET and not hatch.is_open:
+		_open_hatch()
+	elif streak % STREAK_BONUS_EVERY == 0 and not hatch.is_open:
+		# Pickups arrive from a physics callback, where adding new areas is not allowed.
+		spawner.spawn_bonus_bolt.call_deferred()
+		_play("combo_bonus")
+		Fx.floating_text(_effects, player.position + Vector2(0, -84), "BONUS BOLT!", Fx.GOLD, 34)
+
+
+func _open_hatch() -> void:
+	spawner.stop_bolts()
+	hatch.open()
+	_hatch_arrow.visible = true
+	_camera.shake(0.4)
+	_play("exit_open")
+	Fx.flash(_effects, hatch.position, Fx.GREEN, 5.0, 0.6)
+	Fx.burst(_effects, hatch.position, Fx.GREEN, 24, 340.0, Fx.SPARK, 0.9, 0.7)
+	hatch_opened.emit()
+
+
+func _on_shockwave_fired(at: Vector2) -> void:
+	_has_blasted = true
+	if _hint == &"shockwave":
+		_set_hint(&"")
+	var wave: Shockwave = SHOCKWAVE_SCENE.instantiate()
+	wave.position = at
+	wave.enemy_struck.connect(_on_enemy_struck)
+	_effects.add_child(wave)
+	Fx.flash(_effects, at, Fx.CYAN, 2.6, 0.22)
+	Fx.burst(_effects, at, Fx.CYAN, 16, 420.0, Fx.SPARK, 0.7, 0.4)
+	_play("shockwave")
+	if not _attract:
+		_camera.shake(0.42)
+		_camera.punch(0.022)
+
+
+func _on_shockwave_recharged() -> void:
+	if not _attract:
+		_play("wave_ready")
+
+
+func _on_enemy_struck(enemy: EnemyBase) -> void:
+	_play("enemy_hit")
+	Fx.burst(_effects, enemy.position, Color.WHITE, 5, 200.0)
+	if not _attract:
+		_hitstop(0.045)
+
+
+func _on_enemy_announced(at: Vector2) -> void:
+	var marker: Node2D = $SpawnMarker.duplicate()
+	marker.position = at
+	marker.visible = true
+	marker.scale = Vector2.ZERO
+	_effects.add_child(marker)
+	var tween := marker.create_tween()
+	tween.tween_property(marker, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(marker, "scale", Vector2.ONE * 0.8, 0.2)
+	tween.tween_property(marker, "scale", Vector2.ONE * 1.1, 0.2)
+	tween.tween_property(marker, "scale", Vector2.ZERO, SpawnManager.ANNOUNCE_SECONDS - 0.58)
+	tween.tween_callback(marker.queue_free)
+
+
+func _on_enemy_spawned(enemy: EnemyBase) -> void:
+	enemy.crushed.connect(_on_enemy_crushed)
+	enemy.bonked.connect(_on_enemy_bonked)
+	Fx.burst(_effects, enemy.position, Fx.DUST, 8, 150.0, Fx.PUFF, 0.7)
+	_play("enemy_spawn")
+
+
+func _on_enemy_bonked(at: Vector2) -> void:
+	Fx.burst(_effects, at, Fx.GOLD, 7, 240.0)
+	_play("enemy_hit", 0.75)
+
+
+func _on_enemy_crushed(enemy: EnemyBase) -> void:
+	Fx.debris(_effects, enemy.position)
+	_play("enemy_crush")
+	if _attract:
+		return
+	_add_score(enemy.crush_score)
+	Fx.floating_text(_effects, enemy.position + Vector2(0, -30), "CRUNCH! +%d" % enemy.crush_score, Color("ffb0b8"), 24)
+	_camera.shake(0.3)
+
+
+func _on_player_hurt() -> void:
+	_set_streak(0)
+	_streak_timer = 0.0
+	_play("player_hurt")
+	Fx.flash(_effects, player.position, Fx.RED, 2.4, 0.3)
+	Fx.burst(_effects, player.position, Fx.GOLD, 12, 320.0, Fx.NUT, 0.3, 0.6)
+	_camera.shake(0.75)
+	_hitstop(0.09)
+
+
+func _win() -> void:
+	if not running:
+		return
+	_stop_run()
+	var seconds_left := int(time_left)
+	_add_score(seconds_left * TIME_BONUS_PER_SECOND + player.health * HEALTH_BONUS)
+	_freeze_enemies(EnemyVisual.Mood.STUNNED)
+	_play("victory")
+	Fx.floating_text(_effects, hatch.position + Vector2(-20, -120), "FREEDOM!", Fx.GREEN, 46)
+	Fx.confetti(_effects, hatch.position)
+	var visual := player.visual
+	visual.set_process(false)
+	visual.modulate.a = 1.0
+	player.set_process(false)
+	var tween := create_tween()
+	tween.tween_property(player, "position", hatch.position, 0.18)
+	tween.tween_property(visual, "position:y", visual.position.y - 84.0, 0.28).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(visual, "rotation", TAU, 0.6)
+	tween.tween_property(visual, "position:y", visual.position.y + 12.0, 0.26).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.parallel().tween_property(visual, "scale", Vector2.ZERO, 0.26).set_ease(Tween.EASE_IN)
+	tween.tween_callback(Fx.confetti.bind(_effects, hatch.position, 40))
+	tween.tween_interval(0.75)
+	tween.tween_callback(_finish.bind(true, "escaped"))
+
+
+func _lose(reason: String) -> void:
+	if not running:
+		return
+	_stop_run()
+	_freeze_enemies(EnemyVisual.Mood.DANCE)
+	player.visual.velocity = Vector2.ZERO
+	player.visual.break_apart()
+	_play("defeat")
+	Fx.debris(_effects, player.position)
+	Fx.floating_text(_effects, player.position + Vector2(0, -90), "TIME'S UP!" if reason == "time" else "KERPLUNK!", Fx.RED, 46)
+	_camera.shake(0.8)
+	var tween := create_tween()
+	tween.tween_interval(1.9)
+	tween.tween_callback(_finish.bind(false, reason))
+
+
+func _stop_run() -> void:
+	running = false
+	player.controllable = false
+	player.set_physics_process(false)
+	spawner.set_physics_process(false)
+	_hatch_arrow.visible = false
+	_set_hint(&"")
+	Audio.set_music_urgency(1.0)
+	Audio.duck_music(true)
+
+
+func _finish(victory: bool, reason: String) -> void:
+	finished.emit({"victory": victory, "reason": reason, "time": time_used(), "score": score, "bolts": bolts})
+
+
+func _freeze_enemies(mood: EnemyVisual.Mood) -> void:
+	for enemy: EnemyBase in get_tree().get_nodes_in_group("enemies"):
+		enemy.set_physics_process(false)
+		enemy.visual.velocity = Vector2.ZERO
+		enemy.visual.mood = mood
+
+
+func _set_streak(value: int) -> void:
+	if value != streak:
+		streak = value
+		streak_changed.emit(streak)
+
+
+func _add_score(points: int) -> void:
+	score += points
+	score_changed.emit(score)
+
+
+## The menu background plays silently.
+func _play(sound: String, pitch := 1.0) -> void:
+	if not _attract:
+		Audio.play(sound, pitch)
+
+
+## Freezes the action for a few real-time milliseconds to sell an impact.
+func _hitstop(duration: float) -> void:
+	_hitstop_id += 1
+	var id := _hitstop_id
+	Engine.time_scale = 0.06
+	await get_tree().create_timer(duration, true, false, true).timeout
+	if id == _hitstop_id:
+		Engine.time_scale = 1.0

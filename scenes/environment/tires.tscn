@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/obstacle.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/drop_shadow.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/environment/tires_white.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/environment/tires_red_alt.png" id="4"]
+
+[sub_resource type="CircleShape2D" id="c"]
+radius = 30.0
+
+[node name="Tires" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1")
+avoid_radius = 32.0
+
+[node name="Shadow" type="Node2D" parent="."]
+modulate = Color(0, 0, 0, 0.3)
+script = ExtResource("2")
+
+[node name="Shade1" type="Sprite2D" parent="Shadow"]
+position = Vector2(3, 3)
+rotation = 0
+scale = Vector2(1.1232000000000002, 1.1232000000000002)
+texture = ExtResource("3")
+
+[node name="Shade2" type="Sprite2D" parent="Shadow"]
+position = Vector2(0, -5)
+rotation = 0.3
+scale = Vector2(1.04, 1.04)
+texture = ExtResource("4")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+shape = SubResource("c")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Part1" type="Sprite2D" parent="Visual"]
+position = Vector2(3, 3)
+rotation = 0
+scale = Vector2(1.08, 1.08)
+texture = ExtResource("3")
+
+[node name="Part2" type="Sprite2D" parent="Visual"]
+position = Vector2(0, -5)
+rotation = 0.3
+scale = Vector2(1.0, 1.0)
+texture = ExtResource("4")

@@ -1,0 +1,98 @@
+extends Node
+## Dev tool: plays the real game with the bot and saves screenshots.
+## Usage: godot --path . res://tests/capture.tscn -- <output folder> [win|lose|menu]
+
+const MAIN := preload("res://scenes/main/main.tscn")
+
+var _main: GameManager
+var _folder := ""
+
+
+func _ready() -> void:
+	SaveData.persist = false
+	seed(7)
+	var args := OS.get_cmdline_user_args()
+	_folder = args[0]
+	var mode := args[1] if args.size() > 1 else "menu"
+	_main = MAIN.instantiate()
+	add_child(_main)
+	await _wait(3.0)
+	match mode:
+		"menu":
+			await _shot("menu")
+			_main.start_game()
+			await _wait(0.75)
+			await _shot("intro")
+			await _wait(1.2)
+			await _shot("start")
+			_main.pause_game()
+			await _wait(0.5)
+			await _shot("pause")
+		"win":
+			await _play_as_bot()
+			for i in 6:
+				await _wait(3.0)
+				await _shot("play%d" % i)
+			_main.level.player.autopilot = null
+			while _nearest_enemy() > 120.0 or _main.level.player.shockwave_charge() < 1.0:
+				await get_tree().physics_frame
+			_main.level.player.request_shockwave()
+			for i in 5:
+				await _wait(0.07)
+				await _shot("wave%d" % i)
+			_main.level.player.autopilot = Autopilot.new()
+			_main.level.bolts = 24
+			while not _main.level.hatch.is_open:
+				await get_tree().process_frame
+			await _wait(0.4)
+			await _shot("hatch")
+			while _main.level.running:
+				await get_tree().process_frame
+			await _wait(0.4)
+			await _shot("escape")
+			await _wait(3.5)
+			await _shot("victory")
+		"lose":
+			await _play_as_bot()
+			_main.level.spawner.elapsed = 85.0
+			await _wait(13.0)
+			await _shot("crowd")
+			_main.level.player.invincible = false
+			_main.level.player.health = 2
+			_main.level.player.autopilot = null
+			while _main.level.player.health > 1:
+				await get_tree().process_frame
+			await _wait(0.12)
+			await _shot("hurt")
+			while _main.level.running:
+				await get_tree().process_frame
+			await _wait(0.4)
+			await _shot("break")
+			await _wait(1.2)
+			await _shot("broken")
+			await _wait(2.5)
+			await _shot("gameover")
+	get_tree().quit()
+
+
+func _nearest_enemy() -> float:
+	var nearest := INF
+	for enemy: Node2D in get_tree().get_nodes_in_group("enemies"):
+		nearest = minf(nearest, enemy.position.distance_to(_main.level.player.position))
+	return nearest
+
+
+func _play_as_bot() -> void:
+	_main.start_game()
+	await _wait(1.6)
+	_main.level.player.autopilot = Autopilot.new()
+	_main.level.player.invincible = true
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
+
+
+func _shot(shot_name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_folder.path_join(shot_name + ".png"))

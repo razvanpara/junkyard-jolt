@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/obstacle.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/drop_shadow.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/environment/crateWood.png" id="3"]
+
+[sub_resource type="RectangleShape2D" id="c"]
+size = Vector2(64, 64)
+
+[node name="Crate" type="StaticBody2D"]
+collision_layer = 1
+collision_mask = 0
+script = ExtResource("1")
+avoid_radius = 42.0
+
+[node name="Shadow" type="Node2D" parent="."]
+modulate = Color(0, 0, 0, 0.3)
+script = ExtResource("2")
+
+[node name="Shade1" type="Sprite2D" parent="Shadow"]
+position = Vector2(0, 0)
+rotation = 0
+scale = Vector2(1.2272, 1.2272)
+texture = ExtResource("3")
+
+[node name="Collision" type="CollisionShape2D" parent="."]
+shape = SubResource("c")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Part1" type="Sprite2D" parent="Visual"]
+position = Vector2(0, 0)
+rotation = 0
+scale = Vector2(1.18, 1.18)
+texture = ExtResource("3")

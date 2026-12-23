@@ -1,0 +1,293 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/ground.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/environment/tileSand1.png" id="2"]
+[ext_resource type="Script" path="res://scripts/arena.gd" id="3"]
+[ext_resource type="Texture2D" path="res://assets/environment/oilSpill_large.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/environment/oilSpill_small.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/environment/tracksSmall.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/environment/wireCrooked.png" id="7"]
+[ext_resource type="Texture2D" path="res://assets/environment/wireStraight.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/environment/cone_down.png" id="9"]
+[ext_resource type="Texture2D" path="res://assets/environment/cone_straight.png" id="10"]
+[ext_resource type="Texture2D" path="res://assets/environment/barricadeMetal.png" id="11"]
+[ext_resource type="Texture2D" path="res://assets/sprites/items/nut.svg" id="12"]
+[ext_resource type="Script" path="res://scripts/fence.gd" id="13"]
+[ext_resource type="PackedScene" path="res://scenes/environment/barrel.tscn" id="14"]
+[ext_resource type="PackedScene" path="res://scenes/environment/barrel_red.tscn" id="15"]
+[ext_resource type="PackedScene" path="res://scenes/environment/car_wreck.tscn" id="16"]
+[ext_resource type="PackedScene" path="res://scenes/environment/crate.tscn" id="17"]
+[ext_resource type="PackedScene" path="res://scenes/environment/crate_metal.tscn" id="18"]
+[ext_resource type="PackedScene" path="res://scenes/environment/tires.tscn" id="19"]
+[ext_resource type="Script" path="res://scripts/ambience.gd" id="20"]
+[ext_resource type="Texture2D" path="res://assets/environment/crane_magnet.svg" id="21"]
+[ext_resource type="Texture2D" path="res://assets/sprites/particles/puff.svg" id="22"]
+
+[sub_resource type="ShaderMaterial" id="g"]
+shader = ExtResource("1")
+shader_parameter/tile = ExtResource("2")
+
+[sub_resource type="RectangleShape2D" id="hz"]
+size = Vector2(1312, 60)
+
+[sub_resource type="RectangleShape2D" id="vt"]
+size = Vector2(60, 660)
+
+[node name="JunkyardArena" type="Node2D"]
+script = ExtResource("3")
+
+[node name="Ground" type="ColorRect" parent="."]
+material = SubResource("g")
+offset_left = -40.0
+offset_top = -40.0
+offset_right = 1320.0
+offset_bottom = 760.0
+mouse_filter = 2
+
+[node name="Decals" type="Node2D" parent="."]
+
+[node name="oilSpill_large_1" type="Sprite2D" parent="Decals"]
+position = Vector2(215, 455)
+rotation = 0.4
+scale = Vector2(1.1, 1.1)
+modulate = Color(0.85, 0.8, 0.88, 0.55)
+texture = ExtResource("4")
+
+[node name="oilSpill_large_2" type="Sprite2D" parent="Decals"]
+position = Vector2(1010, 205)
+rotation = 2.0
+scale = Vector2(0.8, 0.8)
+modulate = Color(0.85, 0.8, 0.88, 0.5)
+texture = ExtResource("4")
+
+[node name="oilSpill_small_3" type="Sprite2D" parent="Decals"]
+position = Vector2(705, 590)
+rotation = 0
+scale = Vector2(1.5, 1.5)
+modulate = Color(0.85, 0.8, 0.88, 0.5)
+texture = ExtResource("5")
+
+[node name="tracksSmall_4" type="Sprite2D" parent="Decals"]
+position = Vector2(560, 300)
+rotation = 1.2
+scale = Vector2(1, 1)
+modulate = Color(0.85, 0.8, 0.88, 0.22)
+texture = ExtResource("6")
+
+[node name="tracksSmall_5" type="Sprite2D" parent="Decals"]
+position = Vector2(508, 322)
+rotation = 1.2
+scale = Vector2(1, 1)
+modulate = Color(0.85, 0.8, 0.88, 0.22)
+texture = ExtResource("6")
+
+[node name="tracksSmall_6" type="Sprite2D" parent="Decals"]
+position = Vector2(820, 330)
+rotation = 2.2
+scale = Vector2(1, 1)
+modulate = Color(0.85, 0.8, 0.88, 0.22)
+texture = ExtResource("6")
+
+[node name="tracksSmall_7" type="Sprite2D" parent="Decals"]
+position = Vector2(330, 360)
+rotation = 0.3
+scale = Vector2(1, 1)
+modulate = Color(0.85, 0.8, 0.88, 0.2)
+texture = ExtResource("6")
+
+[node name="wireCrooked_8" type="Sprite2D" parent="Decals"]
+position = Vector2(120, 150)
+rotation = 0.5
+scale = Vector2(0.7, 0.7)
+modulate = Color(0.85, 0.8, 0.88, 0.75)
+texture = ExtResource("7")
+
+[node name="wireCrooked_9" type="Sprite2D" parent="Decals"]
+position = Vector2(720, 150)
+rotation = 2.2
+scale = Vector2(0.6, 0.6)
+modulate = Color(0.85, 0.8, 0.88, 0.7)
+texture = ExtResource("7")
+
+[node name="wireStraight_10" type="Sprite2D" parent="Decals"]
+position = Vector2(1180, 560)
+rotation = 0.7
+scale = Vector2(0.6, 0.6)
+modulate = Color(0.85, 0.8, 0.88, 0.7)
+texture = ExtResource("8")
+
+[node name="cone_down_11" type="Sprite2D" parent="Decals"]
+position = Vector2(90, 585)
+rotation = 0.3
+scale = Vector2(0.7, 0.7)
+modulate = Color(0.85, 0.8, 0.88, 1)
+texture = ExtResource("9")
+
+[node name="cone_straight_12" type="Sprite2D" parent="Decals"]
+position = Vector2(1196, 166)
+rotation = 0
+scale = Vector2(0.75, 0.75)
+modulate = Color(0.85, 0.8, 0.88, 1)
+texture = ExtResource("10")
+
+[node name="barricadeMetal_13" type="Sprite2D" parent="Decals"]
+position = Vector2(612, 600)
+rotation = 0.5
+scale = Vector2(0.55, 0.55)
+modulate = Color(0.85, 0.8, 0.88, 0.8)
+texture = ExtResource("11")
+
+[node name="cone_straight_14" type="Sprite2D" parent="Decals"]
+position = Vector2(408, 152)
+rotation = 0
+scale = Vector2(0.7, 0.7)
+modulate = Color(0.85, 0.8, 0.88, 1)
+texture = ExtResource("10")
+
+[node name="Nut_1" type="Sprite2D" parent="Decals"]
+position = Vector2(250, 140)
+rotation = 0.3
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="Nut_2" type="Sprite2D" parent="Decals"]
+position = Vector2(560, 560)
+rotation = 1.1
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="Nut_3" type="Sprite2D" parent="Decals"]
+position = Vector2(1090, 520)
+rotation = 2
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="Nut_4" type="Sprite2D" parent="Decals"]
+position = Vector2(380, 410)
+rotation = 0.8
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="Nut_5" type="Sprite2D" parent="Decals"]
+position = Vector2(960, 340)
+rotation = 0.1
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="Nut_6" type="Sprite2D" parent="Decals"]
+position = Vector2(90, 340)
+rotation = 1.4
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="Nut_7" type="Sprite2D" parent="Decals"]
+position = Vector2(770, 240)
+rotation = 0.6
+scale = Vector2(0.26, 0.26)
+modulate = Color(0.62, 0.56, 0.66, 0.9)
+texture = ExtResource("12")
+
+[node name="JunkPile" type="Node2D" parent="."]
+
+[node name="Fence" type="Node2D" parent="."]
+script = ExtResource("13")
+
+[node name="Obstacles" type="Node2D" parent="."]
+
+[node name="BarrelA" parent="Obstacles" instance=ExtResource("14")]
+position = Vector2(270, 218)
+rotation = 0
+
+[node name="BarrelB" parent="Obstacles" instance=ExtResource("15")]
+position = Vector2(318, 246)
+rotation = 0
+
+[node name="CarWreck" parent="Obstacles" instance=ExtResource("16")]
+position = Vector2(880, 500)
+rotation = 1.25
+
+[node name="CrateA" parent="Obstacles" instance=ExtResource("17")]
+position = Vector2(930, 226)
+rotation = 0.12
+
+[node name="CrateMetalB" parent="Obstacles" instance=ExtResource("18")]
+position = Vector2(196, 480)
+rotation = -0.1
+
+[node name="TiresA" parent="Obstacles" instance=ExtResource("19")]
+position = Vector2(452, 506)
+rotation = 0
+
+[node name="TiresB" parent="Obstacles" instance=ExtResource("19")]
+position = Vector2(640, 204)
+rotation = 0
+
+[node name="BarrelC" parent="Obstacles" instance=ExtResource("14")]
+position = Vector2(1046, 392)
+rotation = 0
+
+[node name="Walls" type="StaticBody2D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Top" type="CollisionShape2D" parent="Walls"]
+position = Vector2(640.0, 90.0)
+shape = SubResource("hz")
+
+[node name="Bottom" type="CollisionShape2D" parent="Walls"]
+position = Vector2(640.0, 662.0)
+shape = SubResource("hz")
+
+[node name="Left" type="CollisionShape2D" parent="Walls"]
+position = Vector2(14.0, 362.0)
+shape = SubResource("vt")
+
+[node name="Right" type="CollisionShape2D" parent="Walls"]
+position = Vector2(1266.0, 362.0)
+shape = SubResource("vt")
+
+[node name="Ambience" type="Node2D" parent="."]
+script = ExtResource("20")
+
+[node name="CraneShadow" type="Sprite2D" parent="Ambience"]
+modulate = Color(0, 0, 0, 0.1)
+scale = Vector2(1.3, 1.3)
+texture = ExtResource("21")
+
+[node name="Steam1" type="CPUParticles2D" parent="Ambience"]
+position = Vector2(200, 66)
+amount = 9
+lifetime = 2.2
+texture = ExtResource("22")
+direction = Vector2(0.4, -1)
+spread = 16.0
+gravity = Vector2(0, -14)
+initial_velocity_min = 16.0
+initial_velocity_max = 34.0
+angular_velocity_min = -40.0
+angular_velocity_max = 40.0
+scale_amount_min = 0.3
+scale_amount_max = 0.7
+color = Color(0.9, 0.86, 0.95, 0.22)
+
+[node name="Steam2" type="CPUParticles2D" parent="Ambience"]
+position = Vector2(1090, 672)
+amount = 9
+lifetime = 2.2
+texture = ExtResource("22")
+direction = Vector2(0.4, -1)
+spread = 16.0
+gravity = Vector2(0, -14)
+initial_velocity_min = 16.0
+initial_velocity_max = 34.0
+angular_velocity_min = -40.0
+angular_velocity_max = 40.0
+scale_amount_min = 0.3
+scale_amount_max = 0.7
+color = Color(0.9, 0.86, 0.95, 0.22)

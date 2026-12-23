@@ -1,0 +1,129 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://shaders/flash.gdshader" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy_visual.gd" id="2"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/leg.png" id="3"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/arm.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/horn.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/body.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/patch.svg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/mouth.png" id="8"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/eye.png" id="9"]
+[ext_resource type="Texture2D" path="res://assets/sprites/gremlin/eye_dead.png" id="10"]
+[ext_resource type="Texture2D" path="res://assets/sprites/particles/dizzy_star.svg" id="11"]
+
+[sub_resource type="ShaderMaterial" id="flash"]
+resource_local_to_scene = true
+shader = ExtResource("1")
+shader_parameter/flash_color = Color(1, 1, 1, 1)
+shader_parameter/amount = 0.0
+
+[node name="GremlinVisual" type="Node2D"]
+script = ExtResource("2")
+
+[node name="Rig" type="Node2D" parent="."]
+material = SubResource("flash")
+scale = Vector2(0.46, 0.46)
+
+[node name="LegL" type="Sprite2D" parent="Rig"]
+position = Vector2(-27, 38)
+offset = Vector2(3, 24)
+texture = ExtResource("3")
+use_parent_material = true
+
+[node name="LegR" type="Sprite2D" parent="Rig"]
+position = Vector2(27, 38)
+offset = Vector2(3, 24)
+texture = ExtResource("3")
+use_parent_material = true
+
+[node name="ArmL" type="Sprite2D" parent="Rig"]
+position = Vector2(-48, 6)
+rotation = 1.9
+offset = Vector2(4, 28)
+texture = ExtResource("4")
+flip_h = true
+use_parent_material = true
+
+[node name="ArmR" type="Sprite2D" parent="Rig"]
+position = Vector2(48, 6)
+rotation = -1.9
+offset = Vector2(-4, 28)
+texture = ExtResource("4")
+use_parent_material = true
+
+[node name="Head" type="Node2D" parent="Rig"]
+use_parent_material = true
+
+[node name="HornL" type="Sprite2D" parent="Rig/Head"]
+position = Vector2(-36, -60)
+rotation = -0.25
+texture = ExtResource("5")
+flip_h = true
+use_parent_material = true
+
+[node name="HornR" type="Sprite2D" parent="Rig/Head"]
+position = Vector2(36, -60)
+rotation = 0.25
+texture = ExtResource("5")
+use_parent_material = true
+
+[node name="Body" type="Sprite2D" parent="Rig/Head"]
+texture = ExtResource("6")
+use_parent_material = true
+
+[node name="Patch" type="Sprite2D" parent="Rig/Head"]
+position = Vector2(-32, 38)
+rotation = -0.18
+scale = Vector2(0.8, 0.8)
+texture = ExtResource("7")
+use_parent_material = true
+
+[node name="Mouth" type="Sprite2D" parent="Rig/Head"]
+position = Vector2(4, 26)
+texture = ExtResource("8")
+use_parent_material = true
+
+[node name="Eyes" type="Node2D" parent="Rig/Head"]
+use_parent_material = true
+
+[node name="EyeL" type="Sprite2D" parent="Rig/Head/Eyes"]
+position = Vector2(-24, -15)
+texture = ExtResource("9")
+flip_h = true
+use_parent_material = true
+
+[node name="EyeR" type="Sprite2D" parent="Rig/Head/Eyes"]
+position = Vector2(24, -15)
+texture = ExtResource("9")
+use_parent_material = true
+
+[node name="DeadEyes" type="Node2D" parent="Rig/Head"]
+visible = false
+use_parent_material = true
+
+[node name="DeadL" type="Sprite2D" parent="Rig/Head/DeadEyes"]
+position = Vector2(-24, -15)
+texture = ExtResource("10")
+use_parent_material = true
+
+[node name="DeadR" type="Sprite2D" parent="Rig/Head/DeadEyes"]
+position = Vector2(24, -15)
+texture = ExtResource("10")
+use_parent_material = true
+
+[node name="Stars" type="Node2D" parent="."]
+visible = false
+position = Vector2(0, -38)
+
+[node name="Star1" type="Sprite2D" parent="Stars"]
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("11")
+
+[node name="Star2" type="Sprite2D" parent="Stars"]
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("11")
+
+[node name="Star3" type="Sprite2D" parent="Stars"]
+scale = Vector2(0.42, 0.42)
+texture = ExtResource("11")
