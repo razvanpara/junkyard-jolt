@@ -23,6 +23,10 @@ first; font and theme errors during that first import are harmless).
 | Pause | Esc | Start |
 | Fullscreen | F11 | |
 
+On touchscreens, a joystick (touch anywhere on the left), a magnet button and a pause button appear
+on screen. To try them on a computer, run `godot --path . -- --touch` with
+**Project Settings > Input Devices > Pointing > Emulate Touch From Mouse** turned on.
+
 ## How it plays
 
 - **Shockwave:** throws back and stuns everything within 150 px, and pulls nearby bolts to you. Recharges in 2 seconds.

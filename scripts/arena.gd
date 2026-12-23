@@ -93,7 +93,9 @@ func random_edge_point(player_position: Vector2, min_distance: float) -> Vector2
 func _pile_junk() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SCENERY_SEED
-	for band: Rect2 in [Rect2(-30, -20, 1340, 84), Rect2(-30, 662, 1340, 84), Rect2(-26, 70, 40, 600), Rect2(1266, 70, 40, 600)]:
+	for band: Rect2 in [Rect2(-30, -20, 1340, 84), Rect2(-30, 662, 1340, 84), Rect2(-26, 70, 40, 600), Rect2(1266, 70, 40, 600),
+			# Seen only on screens wider than 16:9.
+			Rect2(-360, -20, 330, 766), Rect2(1310, -20, 330, 766)]:
 		var count := int(band.get_area() / 1500.0)
 		for i in count:
 			var sprite := Sprite2D.new()

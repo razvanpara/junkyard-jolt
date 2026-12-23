@@ -236,6 +236,62 @@ func _test_flow() -> void:
 	_check("TIME" in (_main.get_node("UI/ResultsScreen/Center/Panel/Rows/Subtitle") as Label).text, "time-out is explained")
 
 
+func _test_touch() -> void:
+	var level := await _quiet_level()
+	var player := level.player
+	var touch: TouchControls = _main.get_node("UI/Hud/Touch")
+	touch.enabled = true
+	var fired := [0]
+	player.shockwave_fired.connect(func(_at: Vector2) -> void: fired[0] += 1)
+	player.position = Vector2(700, 370)
+	var thumb := Vector2(200, 500)
+	await _finger(0, thumb, true)
+	await _drag(0, thumb + Vector2(150, 0))
+	await _wait(0.3)
+	_check(player.velocity.x > Player.MAX_SPEED - 6.0 and absf(player.velocity.y) < 1.0, "joystick moves right at top speed")
+	await _finger(1, touch.wave_center, true)
+	await _wait(0.1)
+	_check(fired[0] == 1 and player.velocity.x > 1.0, "button fires while the other thumb steers")
+	await _finger(1, touch.wave_center, false)
+	_check(Input.is_action_pressed("move_right"), "lifting the button keeps the joystick held")
+	await _finger(0, thumb, false)
+	await _wait(0.4)
+	_check(player.velocity.length() < 1.0, "lifting the thumb stops the robot")
+	await _finger(0, thumb, true)
+	await _drag(0, thumb + Vector2(0, -150))
+	await _finger(2, touch.pause_center, true)
+	await _wait(0.2)
+	_check(_main.state == GameManager.State.PAUSED, "pause button pauses")
+	_check(not Input.is_action_pressed("move_up"), "pausing lets go of the joystick")
+
+	_main.apply_layout(Vector2(1558, 720))
+	_check(touch.stick_home.x - TouchControls.STICK_RADIUS <= TouchControls.MARGIN, "landscape joystick hugs the left edge")
+	_check(touch.wave_center.x + TouchControls.WAVE_RADIUS >= 1558 - TouchControls.MARGIN, "landscape button hugs the right edge")
+	_main.apply_layout(Vector2(1280, 2770))
+	var camera: Camera2D = _main.level.get_node("Camera")
+	_check(camera.position.y == 1385.0 and (_main.get_node("UI/Hud") as Control).position == Vector2.ZERO, "portrait puts the game on top")
+	_check(touch.stick_home.y - TouchControls.STICK_RADIUS * 2.0 > 720.0 and touch.wave_center.y - TouchControls.WAVE_RADIUS * 2.0 > 720.0, "portrait controls sit below the game")
+
+
+func _finger(index: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = get_viewport().get_final_transform() * at
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _drag(index: int, at: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = get_viewport().get_final_transform() * at
+	Input.parse_input_event(event)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 func _test_victory() -> void:
 	var level := await _quiet_level()
 	level.player.position = level.hatch.position
