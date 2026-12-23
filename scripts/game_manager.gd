@@ -6,11 +6,14 @@ enum State { MENU, PLAYING, PAUSED, RESULTS }
 
 const LEVEL_SCENE := preload("res://scenes/main/level.tscn")
 const WIPE_SECONDS := 0.32
+const GAME_SIZE := Vector2(1280, 720)
 
 var state := State.MENU
 var level: Level = null
 
 var _changing := false
+var _screen := GAME_SIZE
+var _origin := Vector2.ZERO
 
 @onready var _world: Node = $World
 @onready var _hud: Hud = $UI/Hud
@@ -18,6 +21,7 @@ var _changing := false
 @onready var _pause_menu: PauseMenu = $UI/PauseMenu
 @onready var _results: ResultsScreen = $UI/ResultsScreen
 @onready var _wipe: ColorRect = $UI/Wipe
+@onready var _touch: TouchControls = $UI/Hud/Touch
 
 
 func _ready() -> void:
@@ -29,8 +33,42 @@ func _ready() -> void:
 	_results.play_again_pressed.connect(start_game)
 	_results.menu_pressed.connect(show_menu)
 	_enter_menu()
+	if _touch.enabled:
+		# Use the whole screen, so the controls can sit outside the 16:9 picture.
+		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		get_viewport().size_changed.connect(_fit_screen)
+		_fit_screen()
 	_set_wipe(0.0)
 	_wipe_to(1.0)
+
+
+## Centres the game in landscape, or puts it at the top in portrait.
+func apply_layout(screen: Vector2) -> void:
+	var origin := ((screen - GAME_SIZE) * 0.5).max(Vector2.ZERO)
+	if screen.y > screen.x:
+		origin.y = 0.0
+	_origin = origin
+	_screen = screen
+	for panel: Control in [_hud, _menu, _pause_menu, _results]:
+		panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		panel.position = origin
+		panel.size = GAME_SIZE
+		var dim := panel.get_node_or_null("Dim") as Control
+		if dim:
+			dim.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			dim.position = -origin
+			dim.size = screen
+	_touch.layout(screen, origin)
+	(_wipe.material as ShaderMaterial).set_shader_parameter("aspect", screen.x / screen.y)
+	_place_camera()
+
+
+func _fit_screen() -> void:
+	apply_layout(get_viewport().get_visible_rect().size)
+
+
+func _place_camera() -> void:
+	(level.get_node("Camera") as Camera2D).position = _screen * 0.5 - _origin
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -106,6 +144,7 @@ func _replace_level() -> void:
 		level.queue_free()
 	level = LEVEL_SCENE.instantiate()
 	_world.add_child(level)
+	_place_camera()
 
 
 func _on_level_finished(result: Dictionary) -> void:

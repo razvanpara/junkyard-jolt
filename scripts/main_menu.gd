@@ -18,6 +18,8 @@ var _rest: Array[Vector2] = []
 func _ready() -> void:
 	_play.pressed.connect(play_pressed.emit)
 	$Panel/Buttons/Quit.pressed.connect(quit_pressed.emit)
+	# Keyboard prompts mean nothing on a phone.
+	$Controls.visible = not (DisplayServer.is_touchscreen_available() or "--touch" in OS.get_cmdline_user_args())
 	_letters.append_array(_build_word("JUNKYARD", Vector2(640, 92), 104, Color("ffc22e"), 4.0))
 	_letters.append_array(_build_word("JOLT!", Vector2(640, 196), 150, Color("6fe9ff"), 8.0))
 	for letter in _letters:

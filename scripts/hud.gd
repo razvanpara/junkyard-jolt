@@ -28,6 +28,7 @@ var _low_health_pulse := 0.0
 @onready var _vignette: TextureRect = $Vignette
 @onready var _move_hint: Control = $MoveHint
 @onready var _wave_hint: Control = $WaveHint
+@onready var _touch: TouchControls = $Touch
 
 
 static func format_time(seconds: float) -> String:
@@ -37,6 +38,10 @@ static func format_time(seconds: float) -> String:
 
 func _ready() -> void:
 	visible = false
+	if _touch.enabled:
+		# The touch button replaces the dial and the key prompts.
+		$Wave.visible = false
+		$WaveHint/Key/Text.text = "TAP MAGNET!"
 
 
 func bind(level: Level) -> void:
@@ -81,6 +86,7 @@ func _process(delta: float) -> void:
 	_wave_dial.value = charge
 	_wave_icon.modulate = Color.WHITE if charge >= 1.0 else Color(0.5, 0.45, 0.6)
 	_wave_key.modulate.a = 1.0 if charge >= 1.0 else 0.4
+	_touch.charge = charge
 	if _low_health_pulse > 0.0:
 		_low_health_pulse += delta
 		_vignette.modulate.a = maxf(_vignette.modulate.a - delta * 1.5, 0.22 + sin(_low_health_pulse * 5.0) * 0.1)
@@ -137,7 +143,8 @@ func _on_hatch_opened() -> void:
 
 
 func _on_hint_changed(hint: StringName) -> void:
-	_move_hint.visible = hint == &"move"
+	# The joystick is always on screen, so touch players need no movement prompt.
+	_move_hint.visible = hint == &"move" and not _touch.enabled
 	_wave_hint.visible = hint == &"shockwave"
 
 
