@@ -15,12 +15,12 @@ var _opened_at := 0
 
 func _ready() -> void:
 	visible = false
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.name = "Dim"
 	dim.color = Color(0.169, 0.129, 0.212, 0.72)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_label(self, "Title", Rect2(0, 130, 1280, 80), 62, Fx.GOLD).text = "PICK AN UPGRADE"
 	for i in Perks.CHOICES:
 		var card := JuicyButton.new()

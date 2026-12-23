@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 GODOT="${GODOT:-$(command -v godot || echo /Applications/Godot.app/Contents/MacOS/Godot)}"
 logs="$(mktemp -d)"
 "$GODOT" --headless --path . --import > "$logs/import.log" 2>&1
-pids=(); groups=(movement bolts shockwave damage difficulty flow victory touch stages enemies boss endless)
+pids=(); groups=(movement bolts shockwave damage difficulty flow victory touch stages enemies boss endless foundry workshop)
 for group in "${groups[@]}"; do
 	"$GODOT" --headless --fixed-fps 60 --quit-after 30000 --path . res://tests/test_suite.tscn -- "$group" > "$logs/$group.log" 2>&1 &
 	pids+=($!)

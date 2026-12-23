@@ -15,6 +15,9 @@ var _checks := 0
 func _ready() -> void:
 	SaveData.persist = false
 	SaveData.clear_records()
+	SaveData.upgrades = {}
+	SaveData.scrap = 0
+	SaveData.paints = ["sunny"]
 	var group := OS.get_cmdline_user_args()[0]
 	_main = MAIN.instantiate()
 	add_child(_main)
@@ -396,7 +399,7 @@ func _test_boss() -> void:
 	level.player.position = level.hatch.position
 	await _wait(4.0)
 	_check(_main.state == GameManager.State.RESULTS and SaveData.stars[5] == 3, "victory with three stars")
-	_check(not (_main.get_node("UI/ResultsScreen/Center/Panel/Rows/Buttons/Next") as Button).visible, "no next level after the king")
+	_check((_main.get_node("UI/ResultsScreen/Center/Panel/Rows/Buttons/Next") as Button).visible and SaveData.is_unlocked(6), "beating the king opens the foundry")
 
 
 func _test_endless() -> void:
@@ -421,6 +424,133 @@ func _test_endless() -> void:
 		await _wait(1.1)
 	await _wait(3.0)
 	_check(_main.state == GameManager.State.RESULTS and SaveData.stars[Stage.ENDLESS_INDEX] == 0, "wrecked robots end the storm")
+
+
+func _test_foundry() -> void:
+	_main.stage = 6
+	var level := await _quiet_level()
+	var player := level.player
+	var pool := level.stage.lava[0]
+	var center := Vector2(pool.x, pool.y)
+	player.position = center + Vector2(pool.z - 14.0, 0)
+	await _wait(0.4)
+	_check(player.health == 2 and player.position.distance_to(center) > pool.z, "molten metal burns and throws the robot out")
+	await _wait(1.0)
+	player.position = center + Vector2(-pool.z - 8.0, 0)
+	_hold(Vector2.RIGHT)
+	await _press("dash")
+	_hold(Vector2.ZERO)
+	await _wait(0.4)
+	_check(player.health == 2 and player.position.x > center.x + pool.z * 0.8, "a dash crosses it unharmed")
+	_check(player.dash_charge() < 1.0, "dash has to recharge")
+	var victim := _spawn(level, GREMLIN, center + Vector2(pool.z + 60.0, 0))
+	await _wait(0.6)
+	victim.position = center + Vector2(pool.z + 40.0, 0)
+	victim.blast(victim.position + Vector2(40, 0), 0.9)
+	await _wait(0.4)
+	_check(not is_instance_valid(victim) or victim.state == EnemyBase.State.DEAD, "monsters melt")
+	var walker := _spawn(level, GREMLIN, center + Vector2(-pool.z - 60.0, 0))
+	player.invincible = true
+	player.position = center + Vector2(pool.z + 60.0, 0)
+	await _wait(3.5)
+	_check(is_instance_valid(walker) and walker.state != EnemyBase.State.DEAD, "but they walk around it")
+	if is_instance_valid(walker):
+		walker.queue_free()
+
+	var shots := [0]
+	var spitter := _spawn(level, preload("res://scenes/enemies/nut_spitter.tscn"), Vector2(700, 380)) as NutSpitter
+	spitter.spat.connect(func(_from: Vector2, _direction: Vector2) -> void: shots[0] += 1)
+	player.position = Vector2(960, 400)
+	for i in 600:
+		await get_tree().physics_frame
+		if shots[0] > 0:
+			break
+	_check(shots[0] == 1, "spitter spits")
+	var shot := get_tree().get_first_node_in_group("shots") as NutShot
+	spitter.position = Vector2(700, 380)
+	shot.position = Vector2(890, 392)
+	shot.send_back(player.position)
+	await _wait(0.6)
+	_check(not is_instance_valid(spitter) or spitter.state == EnemyBase.State.DEAD, "a returned nut takes out the spitter")
+
+	_main.stage = 7
+	level = await _quiet_level()
+	level.player.position = level.stage.warps[0][0]
+	await _wait(0.2)
+	_check(level.player.position.distance_to(level.stage.warps[0][1]) < 5.0, "pads warp once and hold still")
+
+	_main.stage = 8
+	level = await _quiet_level()
+	var turret := level.arena.lasers[0]
+	turret._time = LaserTurret.OFF_SECONDS + 0.1
+	turret._angle = 0.0
+	level.player.position = turret.position + Vector2(130, 6)
+	await _wait(0.2)
+	_check(level.player.health == 2, "lasers hurt")
+	turret._time = 0.0
+	level.player._invulnerable = 0.0
+	turret._angle = 0.0
+	level.player.position = turret.position + Vector2(130, 6)
+	await _wait(0.3)
+	_check(level.player.health == 2, "but not while they rest")
+
+	_main.stage = 9
+	level = await _quiet_level()
+	level.player.invincible = true
+	var baron := level.boss as BaronGrab
+	await _wait(1.2)
+	baron.blast(level.player.position, 1.0)
+	_check(baron.health == BaronGrab.MAX_HEALTH and not baron.can_be_struck(), "the baron is out of reach on his cable")
+	for i in 2000:
+		await get_tree().physics_frame
+		if baron.act == BaronGrab.Act.STUCK:
+			break
+	_check(baron.act == BaronGrab.Act.STUCK and baron.position.distance_to(level.player.position) < 60.0, "he lands on the robot's spot")
+	baron.blast(level.player.position, 1.0)
+	_check(baron.health == BaronGrab.MAX_HEALTH - 1, "stuck, he can be hurt")
+	while baron.health > 0:
+		baron.act = BaronGrab.Act.STUCK
+		baron._hurt_pause = 0.0
+		baron.caught_in_explosion(baron.position)
+	await _wait(0.5)
+	_check(level.hatch.is_open, "beating him opens the hatch")
+
+
+func _test_workshop() -> void:
+	_main.show_workshop()
+	_check(_main.get_node("UI/WorkshopScreen").visible, "workshop opens")
+	_check(not Workshop.buy_upgrade(Workshop.UPGRADES[0]), "no scrap, no deal")
+	SaveData.scrap = 1000
+	_check(Workshop.buy_upgrade(Workshop.UPGRADES[0]) and SaveData.scrap == 960, "upgrade costs scrap")
+	for i in 5:
+		Workshop.buy_upgrade(Workshop.UPGRADES[0])
+	_check(SaveData.upgrade_level("magnet") == 3, "upgrades stop at their maximum")
+	SaveData.scrap = 500
+	Workshop.buy_upgrade(Workshop.UPGRADES[4])
+	_check(Workshop.use_paint(Workshop.PAINTS[2]) and SaveData.paint == "mint", "paint goes on")
+	var left := SaveData.scrap
+	Workshop.use_paint(Workshop.PAINTS[0])
+	Workshop.use_paint(Workshop.PAINTS[2])
+	_check(SaveData.scrap == left, "owned paint is free")
+	_main.hide_workshop()
+	var level := await _quiet_level()
+	_check(level.player.magnet_range > Bolt.MAGNET_RANGE * 1.7 and level.player.ram, "upgrades are fitted in the next run")
+	level.player.position = Vector2(700, 370)
+	var gremlin := _spawn(level, GREMLIN, Vector2(800, 370))
+	level.player.invincible = true
+	await _wait(0.6)
+	gremlin.position = Vector2(790, 370)
+	_hold(Vector2.RIGHT)
+	await _press("dash")
+	await _wait(0.15)
+	_hold(Vector2.ZERO)
+	_check(gremlin.state == EnemyBase.State.BLASTED, "ram plate knocks monsters away")
+	level.spawner._spawn_bolt(level.player.position + Vector2(5, 0))
+	await _wait(0.2)
+	var before := SaveData.scrap
+	level.time_left = 0.1
+	await _wait(3.0)
+	_check(SaveData.scrap == before + 1, "collected bolts are banked, even in defeat")
 
 
 func _finger(index: int, at: Vector2, pressed: bool) -> void:

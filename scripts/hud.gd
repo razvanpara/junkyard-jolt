@@ -13,6 +13,7 @@ var _low_health_pulse := 0.0
 var _stage_label: Label
 var _tip_label: Label
 var _power_label: Label
+var _dash_key: Control
 
 @onready var _batteries: Array[TextureRect] = [$Health/Row/Battery1, $Health/Row/Battery2, $Health/Row/Battery3]
 @onready var _bolt_label: Label = $Bolts/Row/Count
@@ -45,6 +46,11 @@ func _ready() -> void:
 	_tip_label = _make_label(Rect2(140, 256, 1000, 40), 27, Color.WHITE)
 	_power_label = _make_label(Rect2(300, 664, 270, 40), 27, Color.WHITE)
 	_power_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_dash_key = _wave_key.duplicate()
+	$Wave.add_child(_dash_key)
+	_dash_key.position.x += 122.0
+	(_dash_key.get_node("Cap") as Control).custom_minimum_size.x = 118.0
+	(_dash_key.get_node("Cap/Text") as Label).text = "E  DASH"
 	if _touch.enabled:
 		# The touch button replaces the dial and the key prompts.
 		$Wave.visible = false
@@ -64,14 +70,17 @@ func bind(level: Level) -> void:
 	_power_label.text = ""
 	var stage := level.stage
 	if stage.boss:
-		_bolt_label.text = "KING"
-		_bolt_bar.max_value = KingCrusher.MAX_HEALTH
-		_bolt_bar.value = KingCrusher.MAX_HEALTH
+		_bolt_label.text = stage.boss.to_upper()
+		_bolt_bar.max_value = 1
+		_bolt_bar.value = 1
 	else:
 		_bolt_label.text = "0" if stage.endless else "0/%d" % level.bolt_target
 		_bolt_bar.max_value = Level.PERK_EVERY if stage.endless else level.bolt_target
 		_bolt_bar.value = 0
 	level.boss_health_changed.connect(_on_boss_health_changed)
+	level.boss_arrived.connect(func(boss: Boss) -> void:
+		_bolt_bar.max_value = boss.max_health
+		_bolt_bar.value = boss.health)
 	for battery in _batteries:
 		battery.texture = FULL
 		battery.modulate = Color.WHITE
@@ -112,6 +121,8 @@ func _process(delta: float) -> void:
 	_wave_icon.modulate = Color.WHITE if charge >= 1.0 else Color(0.5, 0.45, 0.6)
 	_wave_key.modulate.a = 1.0 if charge >= 1.0 else 0.4
 	_touch.charge = charge
+	_touch.dash_charge = _level.player.dash_charge()
+	_dash_key.modulate.a = 1.0 if _touch.dash_charge >= 1.0 else 0.4
 	if _low_health_pulse > 0.0:
 		_low_health_pulse += delta
 		_vignette.modulate.a = maxf(_vignette.modulate.a - delta * 1.5, 0.22 + sin(_low_health_pulse * 5.0) * 0.1)
@@ -169,6 +180,9 @@ func _on_boss_health_changed(health: int) -> void:
 
 
 func _on_bolts_changed(count: int) -> void:
+	# A bolt already on its way can land just after the run ended.
+	if _level == null:
+		return
 	if _level.stage.boss:
 		_pop(_bolt_icon, 1.3)
 		return

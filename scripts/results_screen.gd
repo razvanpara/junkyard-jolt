@@ -62,8 +62,8 @@ func open(result: Dictionary) -> void:
 		_title.text = "STORMED OUT!"
 		_subtitle.text = "You outlasted %d seconds of scrap." % int(result.time)
 	elif _victory and stage.boss:
-		_title.text = "KING SCRAPPED!"
-		_subtitle.text = "The junkyard has a new boss. It's you."
+		_title.text = stage.boss.to_upper() + " SCRAPPED!"
+		_subtitle.text = "The junkyard has a new boss. It's you." if stage.boss == "baron" else "But someone in the foundry heard that..."
 	elif _victory:
 		_subtitle.text = _missing_star_tip(result, stage)
 	elif result.reason == "time":
@@ -76,6 +76,8 @@ func open(result: Dictionary) -> void:
 		_bolts.text = "%d / %d" % [mini(result.bolts, stage.bolt_target), stage.bolt_target]
 	_time_value.text = Hud.format_time(result.time)
 	_record.text = _record_text(result)
+	if result.get("scrap", 0) > 0:
+		_record.text += "      +%d SCRAP" % result.scrap
 	_animate_in(result.score)
 
 

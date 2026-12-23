@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="6"]
 [ext_resource type="Script" path="res://scripts/stage_select.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/perk_screen.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/workshop_screen.gd" id="9"]
 
 [sub_resource type="ShaderMaterial" id="wipe"]
 shader = ExtResource("1")
@@ -28,6 +29,9 @@ process_mode = 1
 
 [node name="StageSelect" type="Control" parent="UI"]
 script = ExtResource("7")
+
+[node name="WorkshopScreen" type="Control" parent="UI"]
+script = ExtResource("9")
 
 [node name="PerkScreen" type="Control" parent="UI"]
 script = ExtResource("8")

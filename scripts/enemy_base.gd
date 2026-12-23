@@ -6,6 +6,7 @@ extends CharacterBody2D
 
 signal crushed(enemy: EnemyBase)
 signal bonked(at: Vector2)
+signal melted(at: Vector2)
 
 enum State { SPAWNING, CHASING, BLASTED, DEAD }
 
@@ -71,7 +72,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	match state:
 		State.CHASING:
-			if is_frozen():
+			if _is_melting():
+				_melt()
+			elif is_frozen():
 				velocity = Vector2.ZERO
 			else:
 				_process_chase(delta)
@@ -134,6 +137,15 @@ func _contact() -> void:
 		_launch((global_position - target.global_position).normalized() * 220.0, TOUCH_STUN)
 
 
+func _is_melting() -> bool:
+	return is_instance_valid(target) and target.arena and target.arena.hazards.lava_at(global_position) != Vector3.ZERO
+
+
+func _melt() -> void:
+	melted.emit(global_position)
+	_crush()
+
+
 func _grip() -> float:
 	return target.arena.hazards.grip_at(global_position) if target.arena else 1.0
 
@@ -162,6 +174,9 @@ func _process_blast(delta: float) -> void:
 			if state == State.DEAD:
 				return
 		velocity = incoming.bounce(collision.get_normal()) * SLAM_BOUNCE
+	if _is_melting():
+		_melt()
+		return
 	_bowl_over_neighbours()
 	if _stun <= 0.0:
 		state = State.CHASING
@@ -227,15 +242,26 @@ func _seek_direction() -> Vector2:
 	if _detour > 0.0:
 		return direction.rotated(_detour_side * PI * 0.5)
 	for obstacle in obstacles:
-		var to_obstacle := obstacle.global_position - global_position
-		var gap := to_obstacle.length() - obstacle.avoid_radius - body_radius
-		if gap > AVOID_LOOKAHEAD or to_obstacle.dot(direction) <= 0.0 or to_obstacle.length() > to_target.length() + 20.0:
-			continue
-		var side := to_obstacle.normalized().orthogonal()
-		if side.dot(direction) < 0.0:
-			side = -side
-		direction += side * AVOID_WEIGHT * (1.0 - clampf(gap / AVOID_LOOKAHEAD, 0.0, 1.0))
+		direction += _swerve(obstacle.global_position, obstacle.avoid_radius, direction, to_target.length())
+	if target.arena:
+		for pool in target.arena.hazards.lava:
+			var center := Vector2(pool.x, pool.y)
+			direction += _swerve(center, pool.z + 6.0, direction, to_target.length()) * 1.4
+			# Never step in, even when the robot stands right behind it.
+			var away := global_position - center
+			direction += away.normalized() * 3.0 * clampf(1.0 - (away.length() - pool.z) / 24.0, 0.0, 1.0)
 	return direction.normalized()
+
+
+func _swerve(center: Vector2, radius: float, direction: Vector2, target_distance: float) -> Vector2:
+	var offset := center - global_position
+	var gap := offset.length() - radius - body_radius
+	if gap > AVOID_LOOKAHEAD or offset.dot(direction) <= 0.0 or offset.length() > target_distance + 20.0:
+		return Vector2.ZERO
+	var side := offset.normalized().orthogonal()
+	if side.dot(direction) < 0.0:
+		side = -side
+	return side * AVOID_WEIGHT * (1.0 - clampf(gap / AVOID_LOOKAHEAD, 0.0, 1.0))
 
 
 func _separation() -> Vector2:

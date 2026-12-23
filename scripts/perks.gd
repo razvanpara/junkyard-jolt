@@ -10,6 +10,7 @@ const ALL: Array[Dictionary] = [
 	{"id": "magnet", "name": "LONG ARM", "text": "Pull in bolts from\n50% further away"},
 	{"id": "aftershock", "name": "AFTERSHOCK", "text": "Every wave is followed\nby a second one"},
 	{"id": "shield", "name": "BUBBLE", "text": "A shield now, and one\nmore every 25 seconds"},
+	{"id": "jets", "name": "JET FUEL", "text": "Dash recharges\n25% faster"},
 	{"id": "repair", "name": "SPARE PARTS", "text": "Refill all batteries"},
 ]
 
@@ -32,6 +33,7 @@ static func apply(id: String, player: Player) -> void:
 		"cooldown": player.cooldown_seconds *= 0.82
 		"speed": player.speed_factor *= 1.1
 		"magnet": player.magnet_range *= 1.5
+		"jets": player.dash_cooldown *= 0.75
 		"aftershock": player.aftershock = true
 		"shield":
 			player.shield_regrows = true

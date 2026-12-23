@@ -2,6 +2,7 @@ extends Node
 ## Autoload. Remembers volume, accessibility options and personal bests between sessions.
 
 signal settings_changed
+signal paint_changed
 
 const SAVE_PATH := "user://junkyard_jolt.cfg"
 
@@ -25,6 +26,14 @@ var screen_shake := true:
 var scores: Array[int] = []
 var times: Array[float] = []
 var stars: Array[int] = []
+## Currency for the workshop.
+var scrap := 0
+var upgrades: Dictionary = {}
+var paints: Array = ["sunny"]
+var paint := "sunny":
+	set(value):
+		paint = value
+		paint_changed.emit()
 ## The first level's records.
 var best_score: int:
 	get: return scores[0]
@@ -42,8 +51,12 @@ func _ready() -> void:
 	music_volume = float(config.get_value("settings", "music_volume", music_volume))
 	sfx_volume = float(config.get_value("settings", "sfx_volume", sfx_volume))
 	screen_shake = bool(config.get_value("settings", "screen_shake", screen_shake))
+	scrap = maxi(int(config.get_value("workshop", "scrap", 0)), 0)
+	upgrades = config.get_value("workshop", "upgrades", {})
+	paints = config.get_value("workshop", "paints", ["sunny"])
+	paint = config.get_value("workshop", "paint", "sunny")
 	for i in scores.size():
-		var section := "stage_%d" % i
+		var section := "stage_%d" % Stage.at(i).save_id
 		scores[i] = int(config.get_value(section, "score", 0))
 		times[i] = float(config.get_value(section, "time", 0.0))
 		stars[i] = clampi(int(config.get_value(section, "stars", 0)), 0, 3)
@@ -54,6 +67,14 @@ func _ready() -> void:
 			best_time = float(config.get_value("records", "best_time", 0.0))
 		if best_time > 0.0:
 			stars[0] = maxi(stars[0], 1)
+
+
+func upgrade_level(id: String) -> int:
+	return int(upgrades.get(id, 0))
+
+
+func owns_paint(id: String) -> bool:
+	return id in paints
 
 
 func clear_records() -> void:
@@ -104,8 +125,12 @@ func save() -> void:
 	config.set_value("settings", "music_volume", music_volume)
 	config.set_value("settings", "sfx_volume", sfx_volume)
 	config.set_value("settings", "screen_shake", screen_shake)
+	config.set_value("workshop", "scrap", scrap)
+	config.set_value("workshop", "upgrades", upgrades)
+	config.set_value("workshop", "paints", paints)
+	config.set_value("workshop", "paint", paint)
 	for i in scores.size():
-		var section := "stage_%d" % i
+		var section := "stage_%d" % Stage.at(i).save_id
 		config.set_value(section, "score", scores[i])
 		config.set_value(section, "time", times[i])
 		config.set_value(section, "stars", stars[i])

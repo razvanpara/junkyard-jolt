@@ -12,9 +12,13 @@ const CAN_SCENE := preload("res://scenes/enemies/speedy_can.tscn")
 const SPECIAL_SCENES := {
 	"bandit": preload("res://scenes/enemies/bolt_bandit.tscn"),
 	"bomber": preload("res://scenes/enemies/fuse_bomber.tscn"),
+	"spitter": preload("res://scenes/enemies/nut_spitter.tscn"),
 }
 const SPECIAL_CHANCE := 0.45
-const BOSS_SCENE := preload("res://scenes/enemies/king_crusher.tscn")
+const BOSS_SCENES := {
+	"king": preload("res://scenes/enemies/king_crusher.tscn"),
+	"baron": preload("res://scenes/enemies/baron_grab.tscn"),
+}
 const BOLT_SCENE := preload("res://scenes/collectibles/bolt.tscn")
 
 ## Difficulty keyframes, interpolated in between:
@@ -112,8 +116,8 @@ func spawn_bonus_bolt() -> void:
 	_spawn_bolt(best, true)
 
 
-func spawn_boss() -> KingCrusher:
-	var boss: KingCrusher = BOSS_SCENE.instantiate()
+func spawn_boss() -> Boss:
+	var boss: Boss = BOSS_SCENES[stage.boss].instantiate()
 	boss.position = Vector2(1130, 372)
 	boss.setup(_player, _arena.obstacles(), 1.0)
 	_entities.add_child(boss)
@@ -124,7 +128,8 @@ func spawn_boss() -> KingCrusher:
 ## Loot shaken out of a bandit.
 func drop_gold(at: Vector2) -> void:
 	var area := Arena.WALKABLE.grow(-BOLT_DROP_INSET)
-	_spawn_bolt(at.clamp(area.position, area.end), true)
+	at = at.clamp(area.position, area.end)
+	_spawn_bolt(_free_bolt_point() if _arena.hazards.near_lava(at, BOLT_DROP_INSET) else at, true)
 
 
 func _ready() -> void:

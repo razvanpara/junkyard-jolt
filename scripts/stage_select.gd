@@ -6,8 +6,8 @@ signal stage_chosen(index: int)
 signal back_pressed
 
 const COLUMNS := 4
-const CARD := Vector2(278, 206)
-const GAP := 18.0
+const CARD := Vector2(278, 148)
+const GAP := 14.0
 const INK := Color("2b2136")
 const BROWN := Color("7a4a12")
 
@@ -19,25 +19,26 @@ var _total: Label
 
 func _ready() -> void:
 	visible = false
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.name = "Dim"
 	dim.color = Color(0.169, 0.129, 0.212, 0.78)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_add_label("CHOOSE A LEVEL", Rect2(0, 34, 1280, 70), 58, Fx.CYAN)
 	_total = _add_label("", Rect2(0, 106, 1280, 36), 26, Fx.GOLD)
 	var left := (1280.0 - COLUMNS * CARD.x - (COLUMNS - 1) * GAP) * 0.5
 	for stage in Stage.all():
 		var row := stage.index / COLUMNS
-		# The second row is shorter, so centre it.
-		var indent := (CARD.x + GAP) * 0.5 if row == 1 else 0.0
-		var at := Vector2(left + indent + (stage.index % COLUMNS) * (CARD.x + GAP), 158 + row * (CARD.y + GAP))
+		# The last row is shorter, so centre it.
+		var in_row := mini(Stage.all().size() - row * COLUMNS, COLUMNS)
+		var indent := (CARD.x + GAP) * 0.5 * (COLUMNS - in_row)
+		var at := Vector2(left + indent + (stage.index % COLUMNS) * (CARD.x + GAP), 146 + row * (CARD.y + GAP))
 		_add_card(stage, at)
 	_back = JuicyButton.new()
 	_back.text = "BACK"
-	_back.position = Vector2(540, 622)
-	_back.size = Vector2(200, 62)
+	_back.position = Vector2(540, 640)
+	_back.size = Vector2(200, 58)
 	_back.pressed.connect(back_pressed.emit)
 	add_child(_back)
 
@@ -77,13 +78,13 @@ func _add_card(stage: Stage, at: Vector2) -> void:
 	card.size = CARD
 	card.pressed.connect(func() -> void: stage_chosen.emit(stage.index))
 	add_child(card)
-	_card_label(card, "Number", "", 20.0, 22, BROWN)
-	_card_label(card, "Title", stage.title, 46.0, 34, INK)
-	_card_label(card, "Detail", "", 154.0, 21, BROWN)
+	_card_label(card, "Number", "", 9.0, 19, BROWN)
+	_card_label(card, "Title", stage.title, 31.0, 32, INK)
+	_card_label(card, "Detail", "", 109.0, 19, BROWN)
 	var row := StarRow.new()
-	row.position = Vector2(0, 100)
-	row.size = Vector2(CARD.x, 48)
-	row.star_size = 19.0
+	row.position = Vector2(0, 72)
+	row.size = Vector2(CARD.x, 36)
+	row.star_size = 14.0
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
 	_cards.append(card)

@@ -8,6 +8,7 @@ signal health_changed(health: int)
 signal hurt
 signal died
 signal shield_broken
+signal dashed(from: Vector2, direction: Vector2)
 
 const MAX_HEALTH := 3
 const MAX_SPEED := 315.0
@@ -21,6 +22,11 @@ const HIT_KNOCKBACK := 560.0
 const KNOCKBACK_DECAY := 6.5
 const BODY_RADIUS := 19.0
 const DUST_DISTANCE := 34.0
+const DASH_SPEED := 880.0
+const DASH_SECONDS := 0.17
+const DASH_COOLDOWN := 1.7
+const DASH_BUFFER := 0.12
+const RAM_REACH := 48.0
 const OVERDRIVE_COOLDOWN := 0.5
 const OVERDRIVE_SECONDS := 6.0
 const TURBO_SECONDS := 7.0
@@ -43,6 +49,9 @@ var wave_radius := Shockwave.RADIUS
 var magnet_range := Bolt.MAGNET_RANGE
 var aftershock := false
 var shield_regrows := false
+var dash_cooldown := DASH_COOLDOWN
+## Dashing knocks monsters away.
+var ram := false
 
 # Power-ups.
 var shield := false
@@ -59,6 +68,10 @@ var _dust_travel := 0.0
 var _cooldown_length := SHOCKWAVE_COOLDOWN
 var _shield_timer := SHIELD_REGROW_SECONDS
 var _aura := PowerAura.new()
+var _dash_left := 0.0
+var _dash_wait := 0.0
+var _dash_buffer := 0.0
+var _heading := Vector2.RIGHT
 
 @onready var visual: RobotVisual = $Visual
 @onready var _ring: CooldownRing = $CooldownRing
@@ -84,11 +97,17 @@ func _physics_process(delta: float) -> void:
 		flow = arena.hazards.flow_at(global_position)
 	_drive = _drive.move_toward(input * top_speed, rate * delta)
 	_knockback *= exp(-KNOCKBACK_DECAY * delta)
+	if input != Vector2.ZERO:
+		_heading = input.normalized()
+	_tick_dash(delta)
 	velocity = _drive + _knockback + flow
+	if is_dashing():
+		velocity = _heading * DASH_SPEED
 	move_and_slide()
 	visual.velocity = _drive
 	_leave_dust(delta)
 
+	_check_lava()
 	if controllable and _buffer > 0.0 and _cooldown <= 0.0:
 		_fire_shockwave()
 
@@ -104,10 +123,57 @@ func _process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("shockwave") and controllable and autopilot == null:
 		request_shockwave()
+	elif event.is_action_pressed("dash") and controllable and autopilot == null:
+		request_dash()
 
 
 func request_shockwave() -> void:
 	_buffer = SHOCKWAVE_BUFFER
+
+
+func request_dash() -> void:
+	_dash_buffer = DASH_BUFFER
+
+
+func is_dashing() -> bool:
+	return _dash_left > 0.0
+
+
+func dash_charge() -> float:
+	return 1.0 - _dash_wait / dash_cooldown
+
+
+func _tick_dash(delta: float) -> void:
+	_dash_buffer = maxf(_dash_buffer - delta, 0.0)
+	_dash_wait = maxf(_dash_wait - delta, 0.0)
+	if is_dashing():
+		_dash_left -= delta
+		if not is_dashing():
+			_drive = _heading * MAX_SPEED * speed_factor
+	elif controllable and _dash_buffer > 0.0 and _dash_wait <= 0.0:
+		_dash_buffer = 0.0
+		_dash_wait = dash_cooldown
+		_dash_left = DASH_SECONDS
+		_knockback = Vector2.ZERO
+		visual.squash(-7.0)
+		dashed.emit(global_position, _heading)
+	if ram and is_dashing():
+		for enemy: EnemyBase in get_tree().get_nodes_in_group("enemies"):
+			if enemy.state == EnemyBase.State.CHASING and enemy is not Boss and enemy.global_position.distance_to(global_position) < RAM_REACH:
+				enemy.blast(global_position - _heading * 30.0, 0.95)
+
+
+## Molten metal burns and throws the robot out. A dash carries it across.
+func _check_lava() -> void:
+	if not arena or is_dashing() or not controllable:
+		return
+	var pool := arena.hazards.lava_at(global_position)
+	if pool == Vector3.ZERO:
+		return
+	var center := Vector2(pool.x, pool.y)
+	if not take_hit(center) and _invulnerable < INVULNERABLE_SECONDS * 0.5:
+		# Still blinking from an earlier hit: keep pushing it out.
+		_knockback = center.direction_to(global_position) * HIT_KNOCKBACK
 
 
 ## 0 right after firing, 1 when ready.
@@ -116,7 +182,7 @@ func shockwave_charge() -> float:
 
 
 func is_invulnerable() -> bool:
-	return invincible or _invulnerable > 0.0 or not controllable
+	return invincible or _invulnerable > 0.0 or is_dashing() or not controllable
 
 
 ## Returns true if the hit landed.
@@ -127,6 +193,7 @@ func take_hit(from: Vector2) -> bool:
 		shield = false
 		_shield_timer = SHIELD_REGROW_SECONDS
 		_invulnerable = INVULNERABLE_SECONDS
+		_knockback = from.direction_to(global_position) * HIT_KNOCKBACK
 		visual.flash(Fx.GREEN)
 		shield_broken.emit()
 		return true

@@ -1,12 +1,7 @@
 class_name KingCrusher
-extends EnemyBase
+extends Boss
 ## The boss. Stalks, takes aim, then charges in a straight line. Ramming something solid
 ## leaves him dizzy, and only then does the shockwave hurt. Explosions always do.
-
-signal health_changed(health: int)
-signal rammed(at: Vector2)
-signal shrugged_off(at: Vector2)
-signal roared
 
 enum Act { STALK, AIM, CHARGE, DIZZY }
 
@@ -18,17 +13,17 @@ const AIM_LOCK := 0.3
 const CHARGE_SPEED := 640.0
 const CHARGE_LIMIT := 2.4
 const DIZZY_SECONDS := 2.6
-const HURT_PAUSE := 0.45
 
-var health := MAX_HEALTH
 var act := Act.STALK
 
-var _timer := STALK_SECONDS
 var _aim := Vector2.RIGHT
-var _hurt_pause := 0.0
 
 
 func _configure(_speed_bonus: float) -> void:
+	max_health = MAX_HEALTH
+	health = MAX_HEALTH
+	weak_text = "DIZZY! BLAST HIM!"
+	_timer = STALK_SECONDS
 	speed = 88.0
 	acceleration = 420.0
 	slams_to_crush = 999
@@ -36,25 +31,8 @@ func _configure(_speed_bonus: float) -> void:
 	body_radius = 44.0
 
 
-func is_enraged() -> bool:
-	return health <= MAX_HEALTH / 2
-
-
-func blast(_from: Vector2, _force: float) -> void:
-	if act == Act.DIZZY:
-		_hurt()
-	else:
-		visual.squash(3.0)
-		shrugged_off.emit(global_position)
-
-
-func caught_in_explosion(_at: Vector2) -> void:
-	_hurt()
-
-
-## Flying minions bounce off him.
-func _launch(_velocity: Vector2, _stun_time: float) -> void:
-	pass
+func is_weak() -> bool:
+	return act == Act.DIZZY
 
 
 func _physics_process(delta: float) -> void:
@@ -113,18 +91,6 @@ func _contact() -> void:
 func _begin(next: Act, seconds: float) -> void:
 	act = next
 	_timer = seconds
-
-
-func _hurt() -> void:
-	if state != State.CHASING or _hurt_pause > 0.0:
-		return
-	_hurt_pause = HURT_PAUSE
-	health -= 1
-	visual.flash(Color.WHITE, 0.35)
-	visual.squash(8.0)
-	health_changed.emit(health)
-	if health <= 0:
-		_crush()
 
 
 func _draw() -> void:

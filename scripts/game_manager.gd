@@ -23,6 +23,7 @@ var _origin := Vector2.ZERO
 @onready var _pause_menu: PauseMenu = $UI/PauseMenu
 @onready var _results: ResultsScreen = $UI/ResultsScreen
 @onready var _levels: StageSelect = $UI/StageSelect
+@onready var _workshop: WorkshopScreen = $UI/WorkshopScreen
 @onready var _perks: PerkScreen = $UI/PerkScreen
 @onready var _wipe: ColorRect = $UI/Wipe
 @onready var _touch: TouchControls = $UI/Hud/Touch
@@ -32,6 +33,8 @@ func _ready() -> void:
 	_menu.play_pressed.connect(func() -> void: start_stage(SaveData.next_stage()))
 	_menu.levels_pressed.connect(show_levels)
 	_levels.back_pressed.connect(hide_levels)
+	_menu.workshop_pressed.connect(show_workshop)
+	_workshop.back_pressed.connect(hide_workshop)
 	_levels.stage_chosen.connect(start_stage)
 	_perks.perk_chosen.connect(_on_perk_chosen)
 	_menu.quit_pressed.connect(quit_game)
@@ -58,7 +61,7 @@ func apply_layout(screen: Vector2) -> void:
 		origin.y = 0.0
 	_origin = origin
 	_screen = screen
-	for panel: Control in [_hud, _menu, _levels, _perks, _pause_menu, _results]:
+	for panel: Control in [_hud, _menu, _levels, _workshop, _perks, _pause_menu, _results]:
 		panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		panel.position = origin
 		panel.size = GAME_SIZE
@@ -91,6 +94,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			resume_game()
 		elif state == State.MENU and _levels.visible:
 			hide_levels()
+		elif state == State.MENU and _workshop.visible:
+			hide_workshop()
 
 
 func _notification(what: int) -> void:
@@ -109,6 +114,16 @@ func start_stage(index: int) -> void:
 func show_levels() -> void:
 	_menu.close()
 	_levels.open()
+
+
+func show_workshop() -> void:
+	_menu.close()
+	_workshop.open()
+
+
+func hide_workshop() -> void:
+	_workshop.close()
+	_menu.open()
 
 
 func hide_levels() -> void:
@@ -197,6 +212,7 @@ func _replace_level(next: Stage) -> void:
 	_pause_menu.close()
 	_results.close()
 	_levels.close()
+	_workshop.close()
 	_perks.close()
 	if level:
 		# Leave the tree now so the old run's groups can't leak into the new one.
@@ -211,6 +227,8 @@ func _replace_level(next: Stage) -> void:
 func _on_level_finished(result: Dictionary) -> void:
 	state = State.RESULTS
 	_hud.unbind()
+	SaveData.scrap += int(result.get("scrap", 0))
+	SaveData.save()
 	result.broken = SaveData.submit_result(result.score, result.victory, result.time, result.stage, result.stars)
 	_results.open(result)
 
